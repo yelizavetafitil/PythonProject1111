@@ -80,6 +80,7 @@ if not hasattr(collections, 'Sequence'):
 
 from ldap3 import Server, Connection, ALL, SUBTREE
 from ldap3.core.exceptions import LDAPException
+from ldap3.utils.conv import escape_filter_chars
 
 app = Flask(__name__)
 _portal_secret = os.environ.get('PORTAL_SECRET_KEY', '').strip()
@@ -210,6 +211,11 @@ if os.environ.get('AI_ASSISTANT_URL') and not os.environ.get('AI_ASSISTANT_CALLB
     AI_ASSISTANT_CALLBACK_URL = os.environ['AI_ASSISTANT_URL'].strip()
 AI_SSO_SHARED_SECRET = os.environ.get('AI_SSO_SHARED_SECRET', '').strip()
 AI_SSO_MAX_AGE_SEC = int(os.environ.get('AI_SSO_MAX_AGE_SEC', '300'))
+KADRY_API_URL = os.environ.get('KADRY_API_URL', '').strip().rstrip('/')
+KADRY_PORTAL_SHARED_SECRET = os.environ.get('KADRY_PORTAL_SHARED_SECRET', '').strip()
+KADRY_AD_TAB_ATTRIBUTE = os.environ.get('KADRY_AD_TAB_ATTRIBUTE', 'employeeID').strip()
+if not re.fullmatch(r'[A-Za-z][A-Za-z0-9-]{0,63}', KADRY_AD_TAB_ATTRIBUTE):
+    KADRY_AD_TAB_ATTRIBUTE = 'employeeID'
 
 
 def normalize_resource_url(raw_url):
@@ -1826,12 +1832,53 @@ def get_user_ad_groups_by_username(username):
         return []
 
 
+def _ldap_text(entry, attribute):
+    try:
+        raw = getattr(entry, attribute)
+        value = raw.value if hasattr(raw, 'value') else raw
+        if isinstance(value, (list, tuple)):
+            value = value[0] if value else ''
+        return str(value or '').strip()
+    except Exception:
+        return ''
+
+
+def _load_attendance_identity():
+    """Fill identity for sessions created before the attendance integration."""
+    if session.get('attendance_identity_loaded'):
+        return
+    login = normalize_ad_username(session.get('username'))
+    if not login:
+        return
+    try:
+        server = Server(LDAP_CONFIG['uri'], get_info=ALL, connect_timeout=5)
+        conn = Connection(server, user=LDAP_CONFIG['bind_dn'], password=LDAP_CONFIG['bind_password'], auto_bind=True)
+        search_filter = f"({LDAP_CONFIG['user_attr']}={escape_filter_chars(login)})"
+        conn.search(
+            LDAP_CONFIG['base'], search_filter, SUBTREE,
+            attributes=['displayName', KADRY_AD_TAB_ATTRIBUTE],
+        )
+        if len(conn.entries) != 1:
+            return
+        entry = conn.entries[0]
+        session['attendance_tab'] = _ldap_text(entry, KADRY_AD_TAB_ATTRIBUTE)
+        display_name = _ldap_text(entry, 'displayName')
+        if display_name:
+            session['display_name'] = display_name
+        session['attendance_identity_loaded'] = True
+    except Exception as exc:
+        app.logger.warning('AD attendance identity lookup failed for %s: %s', login, exc)
+
+
 def check_ldap_auth(username, password):
     try:
         server = Server(LDAP_CONFIG['uri'], get_info=ALL, connect_timeout=5)
         conn = Connection(server, user=LDAP_CONFIG['bind_dn'], password=LDAP_CONFIG['bind_password'], auto_bind=True)
-        search_filter = f"({LDAP_CONFIG['user_attr']}={username})"
-        conn.search(LDAP_CONFIG['base'], search_filter, SUBTREE, attributes=['distinguishedName', 'displayName', 'cn'])
+        search_filter = f"({LDAP_CONFIG['user_attr']}={escape_filter_chars(username)})"
+        conn.search(
+            LDAP_CONFIG['base'], search_filter, SUBTREE,
+            attributes=['distinguishedName', 'displayName', 'cn', KADRY_AD_TAB_ATTRIBUTE],
+        )
         if not conn.entries:
             return False, 'Пользователь не найден в AD'
         user_entry = conn.entries[0]
@@ -1843,6 +1890,8 @@ def check_ldap_auth(username, password):
             display_name = str(user_entry.cn).strip()
         Connection(server, user=user_dn, password=password, auto_bind=True)
         session['display_name'] = display_name or username
+        session['attendance_tab'] = _ldap_text(user_entry, KADRY_AD_TAB_ATTRIBUTE)
+        session['attendance_identity_loaded'] = True
         _ad_groups_cache[normalize_ad_username(username)] = get_user_ad_groups(conn, user_dn)
         session.permanent = True
         return True, ''
@@ -2004,6 +2053,59 @@ def index():
         user=username,
         show_portal_alert=show_portal_alert,
     )
+
+
+@app.route('/api/attendance/me')
+def attendance_me():
+    def result(state, status=200):
+        response = jsonify(state=state)
+        response.status_code = status
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    if not session.get('logged_in'):
+        return result('unauthorized', 401)
+    if (not KADRY_API_URL or len(KADRY_PORTAL_SHARED_SECRET) < 32
+            or KADRY_PORTAL_SHARED_SECRET.startswith('CHANGE_ME')):
+        return result('unavailable', 503)
+    parsed_url = urlsplit(KADRY_API_URL)
+    if parsed_url.scheme not in ('http', 'https') or not parsed_url.netloc or parsed_url.username or parsed_url.password:
+        return result('unavailable', 503)
+
+    _load_attendance_identity()
+    identity = {
+        'tab': session.get('attendance_tab') or '',
+        'full_name': session.get('display_name') or '',
+    }
+    if not identity['tab'] and len(identity['full_name'].split()) < 2:
+        return result('identity_missing')
+
+    request_body = json.dumps(identity, ensure_ascii=False).encode('utf-8')
+    request_headers = {
+        'Content-Type': 'application/json',
+        'X-Kadry-Portal-Token': KADRY_PORTAL_SHARED_SECRET,
+    }
+    upstream_request = urllib_request.Request(
+        f'{KADRY_API_URL}/api/portal/me',
+        data=request_body,
+        headers=request_headers,
+        method='POST',
+    )
+    try:
+        opener = urllib_request.build_opener(urllib_request.ProxyHandler({}))
+        with opener.open(upstream_request, timeout=4) as upstream:
+            payload = json.load(upstream)
+        if not isinstance(payload, dict) or payload.get('state') not in {
+            'ok', 'no_mark', 'no_report', 'undated_report', 'stale_report',
+            'identity_missing', 'identity_mismatch', 'not_found', 'ambiguous',
+        }:
+            raise ValueError('Некорректный ответ кадрового сервиса')
+        response = jsonify(payload)
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+    except (OSError, ValueError, URLError, HTTPError) as exc:
+        app.logger.warning('Kadry attendance request failed: %s', exc)
+        return result('unavailable', 503)
 
 
 @app.route('/login', methods=['GET', 'POST'])

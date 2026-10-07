@@ -46,6 +46,9 @@ require_value LDAP_BIND_DN
 require_value LDAP_BIND_PASSWORD
 require_value AI_ASSISTANT_PUBLIC_URL
 require_value AI_ASSISTANT_CALLBACK_URL
+if [[ -n "$(read_value "$ENV_FILE" KADRY_API_URL)" ]]; then
+  require_secret KADRY_PORTAL_SHARED_SECRET
+fi
 chmod 600 "$ENV_FILE"
 
 tabel_host_mount="$(read_value "$ENV_FILE" TABEL_HOST_MOUNT)"

@@ -22,6 +22,9 @@ services:
       AI_ASSISTANT_CALLBACK_URL: ${AI_ASSISTANT_CALLBACK_URL:-https://ai.energoprom.by/sso-login}
       AI_SSO_SHARED_SECRET: ${AI_SSO_SHARED_SECRET:-}
       AI_SSO_MAX_AGE_SEC: ${AI_SSO_MAX_AGE_SEC:-300}
+      KADRY_API_URL: ${KADRY_API_URL:-}
+      KADRY_PORTAL_SHARED_SECRET: ${KADRY_PORTAL_SHARED_SECRET:-}
+      KADRY_AD_TAB_ATTRIBUTE: ${KADRY_AD_TAB_ATTRIBUTE:-employeeID}
       # Windows-путь из настроек приложения на Linux разрешается в этот mount.
       TABEL_LINUX_DEFAULT_BASE: /mnt/tabel
     volumes:

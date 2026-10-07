@@ -73,14 +73,21 @@
             align-items: start;
         }
 
+        .portal-sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: sticky;
+            top: 78px;
+            max-height: calc(100vh - 92px);
+            min-width: 0;
+        }
+
         /* Курсы НБ РБ */
         .nbrb-rates-panel {
             display: flex;
             flex-direction: column;
-            position: sticky;
-            top: 78px;
             width: 100%;
-            max-height: calc(100vh - 92px);
             overflow: hidden;
             padding: 12px 12px 12px;
             border-radius: 14px;
@@ -169,6 +176,51 @@
         }
         .nbrb-rates-status.is-error {
             color: #b42318;
+        }
+
+        .attendance-panel {
+            flex: 0 0 auto;
+            padding: 12px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.88);
+            border: 1px solid rgba(205, 220, 243, 0.88);
+            box-shadow: 0 8px 20px rgba(17, 46, 90, 0.08);
+        }
+        .attendance-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #5a7090;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            margin-bottom: 8px;
+        }
+        .attendance-status {
+            font-size: 12px;
+            line-height: 1.4;
+            color: #5a7090;
+        }
+        .attendance-times {
+            display: grid;
+            gap: 8px;
+        }
+        .attendance-time-label {
+            display: block;
+            font-size: 11px;
+            color: #667f9f;
+        }
+        .attendance-time-value {
+            display: block;
+            font-size: 19px;
+            line-height: 1.2;
+            font-weight: 700;
+            color: #1c2f4b;
+        }
+        .attendance-time-value.is-leave { color: #1c4f9c; }
+        .attendance-note {
+            font-size: 11px;
+            color: #667f9f;
+            line-height: 1.35;
+            margin-top: 8px;
         }
 
         #resourcesGrid {
@@ -279,7 +331,7 @@
             #resourcesGrid {
                 display: contents;
             }
-            .nbrb-rates-panel {
+            .portal-sidebar {
                 position: static;
                 max-height: none;
             }
@@ -719,6 +771,7 @@
         <input type="text" id="searchInput" class="search-bar" placeholder="Поиск сервисов и систем...">
     </div>
     <div class="portal-body">
+        <div class="portal-sidebar">
         <aside class="nbrb-rates-panel" aria-label="Курсы валют НБ РБ">
             <div class="nbrb-rates-header">
                 <div class="nbrb-rates-title"><i data-lucide="landmark" size="14"></i> Курсы НБ РБ</div>
@@ -739,6 +792,16 @@
                 </table>
             </div>
         </aside>
+        <section class="attendance-panel" aria-labelledby="attendanceTitle">
+            <div class="attendance-title" id="attendanceTitle">Мой рабочий день</div>
+            <div class="attendance-status" id="attendanceStatus" role="status" aria-live="polite">Загрузка…</div>
+            <div class="attendance-times" id="attendanceTimes" hidden>
+                <div><span class="attendance-time-label">Приход</span><span class="attendance-time-value" id="attendanceArrival">—</span></div>
+                <div><span class="attendance-time-label">Уйти не раньше</span><span class="attendance-time-value is-leave" id="attendanceLeave">—</span></div>
+            </div>
+            <div class="attendance-note" id="attendanceNote" hidden></div>
+        </section>
+        </div>
         <div id="resourcesGrid"></div>
     </div>
 </div>
@@ -1532,6 +1595,49 @@
         loadNbrbRates();
     }
 
+    async function loadAttendanceWidget() {
+        const status = document.getElementById('attendanceStatus');
+        const times = document.getElementById('attendanceTimes');
+        const note = document.getElementById('attendanceNote');
+        if (!status || !times || !note) return;
+        try {
+            const response = await fetch('/api/attendance/me', { cache: 'no-store' });
+            const data = await response.json();
+            times.hidden = true;
+            note.hidden = true;
+            if (data.state === 'ok' && response.ok) {
+                status.hidden = true;
+                times.hidden = false;
+                document.getElementById('attendanceArrival').textContent = data.t_in || '—';
+                document.getElementById('attendanceLeave').textContent = data.can_leave || '—';
+                if (data.t_out) {
+                    note.textContent = `Фактический уход: ${data.t_out}`;
+                    note.hidden = false;
+                }
+                return;
+            }
+            status.hidden = false;
+            const messages = {
+                no_report: 'Кадры ещё не загрузили отчёт за сегодня.',
+                no_mark: 'В сегодняшнем отчёте пока нет отметки о вашем приходе.',
+                undated_report: 'В отчёте кадров не определена дата.',
+                stale_report: 'Сегодняшний отчёт ещё не загружен.',
+                identity_missing: 'В AD не указаны табельный номер или полное имя.',
+                identity_mismatch: 'Табельный номер и ФИО не совпали с отчётом. Обратитесь к администратору.',
+                not_found: 'Ваши данные не найдены в сегодняшнем отчёте.',
+                ambiguous: 'Найдено несколько совпадений. Обратитесь в отдел кадров.',
+                unauthorized: 'Сессия портала завершилась. Войдите снова.',
+                unavailable: 'Данные кадров временно недоступны.',
+            };
+            status.textContent = messages[data.state] || 'Не удалось загрузить данные кадров.';
+        } catch {
+            times.hidden = true;
+            note.hidden = true;
+            status.hidden = false;
+            status.textContent = 'Данные кадров временно недоступны.';
+        }
+    }
+
     async function loadPortalAlertPopup() {
         try {
             const item = await fetch('/api/portal-alert').then((r) => r.json());
@@ -1566,6 +1672,10 @@
     window.onload = async () => {
         initConfirmModal();
         initNbrbRatesWidget();
+        loadAttendanceWidget();
+        setInterval(() => {
+            if (!document.hidden) loadAttendanceWidget();
+        }, 60_000);
         await loadGroups();
         await loadCategories();
         if (canManageResources) {
