@@ -133,6 +133,7 @@ RESOURCE_PATH_DEFAULT_ICONS = {
     '/knowledge-base': 'book',
     '/driver-trips': 'truck',
     '/ai-assistant': 'sparkles',
+    '/universalai': 'message-square',
 }
 
 
@@ -211,6 +212,12 @@ if os.environ.get('AI_ASSISTANT_URL') and not os.environ.get('AI_ASSISTANT_CALLB
     AI_ASSISTANT_CALLBACK_URL = os.environ['AI_ASSISTANT_URL'].strip()
 AI_SSO_SHARED_SECRET = os.environ.get('AI_SSO_SHARED_SECRET', '').strip()
 AI_SSO_MAX_AGE_SEC = int(os.environ.get('AI_SSO_MAX_AGE_SEC', '300'))
+UNIVERSALAI_PUBLIC_URL = os.environ.get('UNIVERSALAI_PUBLIC_URL', '').strip().rstrip('/')
+UNIVERSALAI_CALLBACK_URL = os.environ.get(
+    'UNIVERSALAI_CALLBACK_URL',
+    '',
+).strip() or (f'{UNIVERSALAI_PUBLIC_URL}/sso-login' if UNIVERSALAI_PUBLIC_URL else '')
+UNIVERSALAI_SSO_SHARED_SECRET = os.environ.get('UNIVERSALAI_SSO_SHARED_SECRET', '').strip()
 KADRY_API_URL = os.environ.get('KADRY_API_URL', '').strip().rstrip('/')
 KADRY_PORTAL_SHARED_SECRET = os.environ.get('KADRY_PORTAL_SHARED_SECRET', '').strip()
 KADRY_AD_TAB_ATTRIBUTE = os.environ.get('KADRY_AD_TAB_ATTRIBUTE', 'employeeID').strip()
@@ -1236,61 +1243,90 @@ def _set_exclusive_main_news(conn, news_id):
     )
 
 
-def _validated_ai_return_url(raw_url):
-    """Разрешить возврат только в фиксированный callback AI и сохранить state."""
+def _universalai_sso_ready():
+    if not UNIVERSALAI_PUBLIC_URL or len(UNIVERSALAI_SSO_SHARED_SECRET) < 32:
+        return False
+    try:
+        public = urlsplit(UNIVERSALAI_PUBLIC_URL)
+        callback = urlsplit(UNIVERSALAI_CALLBACK_URL)
+    except ValueError:
+        return False
+    return (
+        public.scheme.lower() == 'https' and bool(public.hostname)
+        and not public.username and not public.password
+        and public.path in ('', '/') and not public.query and not public.fragment
+        and callback.scheme.lower() == 'https'
+        and callback.netloc.lower() == public.netloc.lower()
+        and callback.path == '/sso-login'
+        and not callback.query and not callback.fragment
+    )
+
+
+def _sso_provider_for_return_url(raw_url):
+    """Only configured, exact HTTPS callback URLs may receive a portal identity."""
     value = (raw_url or '').strip()
     if not value:
         return None
     try:
         candidate = urlsplit(value)
-        configured = urlsplit(AI_ASSISTANT_CALLBACK_URL)
     except ValueError:
         return None
-    if (
-        candidate.scheme.lower() != configured.scheme.lower()
-        or candidate.netloc.lower() != configured.netloc.lower()
-        or candidate.path.rstrip('/') != configured.path.rstrip('/')
-        or candidate.fragment
-    ):
+    if candidate.scheme.lower() != 'https' or not candidate.hostname or candidate.username or candidate.password or candidate.fragment:
         return None
-    query = dict(parse_qsl(candidate.query, keep_blank_values=True))
+    pairs = parse_qsl(candidate.query, keep_blank_values=True)
+    if len(pairs) != 1 or pairs[0][0] != 'state':
+        return None
+    query = dict(pairs)
     state = (query.get('state') or '').strip()
     if not re.fullmatch(r'[A-Za-z0-9_-]{20,128}', state):
         return None
-    return urlunsplit((
-        configured.scheme,
-        configured.netloc,
-        configured.path,
-        urlencode({'state': state}),
-        '',
-    ))
+    providers = (
+        ('ai', AI_ASSISTANT_CALLBACK_URL, AI_SSO_SHARED_SECRET),
+        ('universalai', UNIVERSALAI_CALLBACK_URL if _universalai_sso_ready() else '', UNIVERSALAI_SSO_SHARED_SECRET),
+    )
+    for name, callback, secret in providers:
+        if not callback or not secret:
+            continue
+        try:
+            configured = urlsplit(callback)
+        except ValueError:
+            continue
+        if (configured.scheme.lower() == 'https' and configured.netloc.lower() == candidate.netloc.lower()
+                and configured.path == candidate.path and not configured.query and not configured.fragment):
+            return name, urlunsplit((configured.scheme, configured.netloc, configured.path, urlencode({'state': state}), '')), secret
+    return None
 
 
-def _build_ai_sso_url(username, display_name, return_url):
-    callback_url = _validated_ai_return_url(return_url)
-    if not callback_url:
-        raise ValueError('Недопустимый адрес возврата AI')
-    if not AI_SSO_SHARED_SECRET:
-        raise RuntimeError('AI_SSO_SHARED_SECRET не настроен на портале')
+def _build_sso_url(username, display_name, return_url):
+    provider = _sso_provider_for_return_url(return_url)
+    if not provider:
+        raise ValueError('Недопустимый адрес возврата SSO')
+    provider_name, callback_url, shared_secret = provider
     login = normalize_ad_username(username)
     display = (display_name or login or '').strip()
     ts = str(int(time.time()))
+    callback = urlsplit(callback_url)
+    query = dict(parse_qsl(callback.query, keep_blank_values=True))
     payload = f'{login}|{display}|{ts}'
+    if provider_name == 'universalai':
+        if not can_access_portal_path(login, '/universalai'):
+            raise PermissionError('Нет доступа к UniversalAI')
+        payload += f"|{query['state']}"
     signature = hmac.new(
-        AI_SSO_SHARED_SECRET.encode('utf-8'),
+        shared_secret.encode('utf-8'),
         payload.encode('utf-8'),
         hashlib.sha256
     ).hexdigest()
-    callback = urlsplit(callback_url)
-    query = dict(parse_qsl(callback.query, keep_blank_values=True))
     query.update({'u': login, 'd': display, 'ts': ts, 'sig': signature})
     return urlunsplit((callback.scheme, callback.netloc, callback.path, urlencode(query), ''))
 
 
-def _remember_ai_return_url(return_url):
-    validated = _validated_ai_return_url(return_url)
-    if not validated:
+def _remember_sso_return_url(return_url):
+    provider = _sso_provider_for_return_url(return_url)
+    if not provider:
         return None
+    validated = provider[1]
+    # Keep the existing key so a pending AI login survives this deployment.
     session['ai_sso_return'] = {
         'url': validated,
         'created_at': int(time.time()),
@@ -1299,7 +1335,7 @@ def _remember_ai_return_url(return_url):
     return validated
 
 
-def _pending_ai_return_url():
+def _pending_sso_return_url():
     item = session.get('ai_sso_return')
     if not isinstance(item, dict):
         return None
@@ -1307,15 +1343,16 @@ def _pending_ai_return_url():
         age = int(time.time()) - int(item.get('created_at', 0))
     except (TypeError, ValueError):
         age = AI_SSO_MAX_AGE_SEC * 2 + 1
-    validated = _validated_ai_return_url(item.get('url'))
+    provider = _sso_provider_for_return_url(item.get('url'))
+    validated = provider[1] if provider else None
     if not validated or age < 0 or age > AI_SSO_MAX_AGE_SEC * 2:
         session.pop('ai_sso_return', None)
         return None
     return validated
 
 
-def _signed_ai_redirect_for_session(return_url):
-    redirect_url = _build_ai_sso_url(
+def _signed_sso_redirect_for_session(return_url):
+    redirect_url = _build_sso_url(
         session.get('username'),
         session.get('display_name') or session.get('username'),
         return_url,
@@ -1641,6 +1678,16 @@ def init_db():
                     'sparkles',
                 )
             )
+        if _universalai_sso_ready():
+            messenger_resource_exists = conn.execute(
+                'SELECT 1 FROM resources WHERE TRIM(url) = ? LIMIT 1',
+                ('/universalai',)
+            ).fetchone()
+            if not messenger_resource_exists:
+                conn.execute(
+                    'INSERT INTO resources (title, url, category, desc, position, icon) VALUES (?, ?, ?, ?, ?, ?)',
+                    ('UniversalAI', '/universalai', 'Сервисы', 'Корпоративный мессенджер', 0, 'message-square')
+                )
             conn.execute('INSERT OR IGNORE INTO categories (name) VALUES (?)', ('Сервисы',))
         ensure_default_users_group(conn)
         users_group_id = get_users_group_id(conn)
@@ -2113,28 +2160,31 @@ def login_page():
     if request.method == 'GET':
         raw_return_url = request.args.get('return_url', '').strip()
         if raw_return_url:
-            return_url = _remember_ai_return_url(raw_return_url)
+            return_url = _remember_sso_return_url(raw_return_url)
             if not return_url:
                 return 'Недопустимый адрес возврата', 400
         else:
-            return_url = _pending_ai_return_url()
+            return_url = _pending_sso_return_url()
         if session.get('logged_in'):
             if return_url:
                 try:
-                    return redirect(_signed_ai_redirect_for_session(return_url), code=302)
+                    return redirect(_signed_sso_redirect_for_session(return_url), code=302)
+                except PermissionError as exc:
+                    session.pop('ai_sso_return', None)
+                    return str(exc), 403
                 except RuntimeError as exc:
-                    app.logger.error('AI SSO is not configured: %s', exc)
-                    return 'Вход в БелнипиAI временно не настроен', 503
+                    app.logger.error('SSO is not configured: %s', exc)
+                    return 'Единый вход временно не настроен', 503
             return redirect(url_for('index'))
-        return render_template('login.html', ai_return_url=return_url or '')
+        return render_template('login.html', sso_return_url=return_url or '')
     data = request.get_json(silent=True) or {}
     raw_return_url = (data.get('return_url') or '').strip()
     if raw_return_url:
-        return_url = _remember_ai_return_url(raw_return_url)
+        return_url = _remember_sso_return_url(raw_return_url)
         if not return_url:
             return jsonify(success=False, error='Недопустимый адрес возврата'), 400
     else:
-        return_url = _pending_ai_return_url()
+        return_url = _pending_sso_return_url()
     u = normalize_ad_username(data.get('username', ''))
     p = data.get('password', '')
     if not u or not p:
@@ -2153,10 +2203,13 @@ def login_page():
         response = {'success': True}
         if return_url:
             try:
-                response['redirect_url'] = _signed_ai_redirect_for_session(return_url)
+                response['redirect_url'] = _signed_sso_redirect_for_session(return_url)
+            except PermissionError as exc:
+                session.pop('ai_sso_return', None)
+                return jsonify(success=False, error=str(exc)), 403
             except RuntimeError as exc:
-                app.logger.error('AI SSO is not configured: %s', exc)
-                return jsonify(success=False, error='Вход в БелнипиAI временно не настроен'), 503
+                app.logger.error('SSO is not configured: %s', exc)
+                return jsonify(success=False, error='Единый вход временно не настроен'), 503
         else:
             response['redirect_url'] = url_for('index')
         return jsonify(response)
@@ -2562,6 +2615,17 @@ def ai_assistant_page():
     return redirect(f"{AI_ASSISTANT_PUBLIC_URL.rstrip('/')}/sso-start", code=302)
 
 
+@app.route('/universalai')
+def universalai_page():
+    if not session.get('logged_in'):
+        return redirect(url_for('login_page'))
+    if not _universalai_sso_ready():
+        return 'Вход в UniversalAI временно не настроен', 503
+    if not can_access_portal_path(session.get('username'), '/universalai'):
+        return redirect(url_for('index'))
+    return redirect(f"{UNIVERSALAI_PUBLIC_URL}/sso-start", code=302)
+
+
 @app.route('/tabel')
 def tabel_page():
     if not session.get('logged_in'):
@@ -2603,6 +2667,9 @@ def logout():
     if login in _ad_groups_cache:
         _ad_groups_cache.pop(login, None)
     session.clear()
+    if _universalai_sso_ready():
+        next_url = f"{AI_ASSISTANT_PUBLIC_URL.rstrip('/')}/sso-logout" if AI_SSO_SHARED_SECRET else url_for('login_page', _external=True)
+        return redirect(f"{UNIVERSALAI_PUBLIC_URL}/sso-logout?{urlencode({'next': next_url})}", code=302)
     if AI_SSO_SHARED_SECRET:
         return redirect(f"{AI_ASSISTANT_PUBLIC_URL.rstrip('/')}/sso-logout", code=302)
     return redirect(url_for('login_page'))

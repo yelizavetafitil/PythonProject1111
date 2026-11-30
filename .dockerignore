@@ -1,5 +1,12 @@
 .git
 .gitignore
+.env
+.env.*
+!.env.example
+database.db
+database.db-*
+tabel_portal_cache.json
+static/uploads/news/
 .venv
 __pycache__
 *.pyc

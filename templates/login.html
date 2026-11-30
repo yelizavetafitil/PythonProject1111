@@ -122,7 +122,7 @@
     <button class="btn-login" onclick="login()">Войти</button>
 </div>
 <script>
-    const aiReturnUrl = {{ (ai_return_url or '')|tojson }};
+    const ssoReturnUrl = {{ (sso_return_url or '')|tojson }};
 
     async function login() {
         const usernameInput = document.getElementById('u');
@@ -139,7 +139,7 @@
             const r = await fetch('/login', {
                 method:'POST',
                 headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({username:u, password:p, return_url:aiReturnUrl})
+                body:JSON.stringify({username:u, password:p, return_url:ssoReturnUrl})
             });
             const data = await r.json().catch(() => ({}));
             if (r.ok && data.success) {
