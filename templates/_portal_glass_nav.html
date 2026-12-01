@@ -1,0 +1,48 @@
+<nav class="portal-glass-nav" aria-label="Навигация портала">
+    <a href="{{ url_for('index') }}" class="portal-brand" aria-label="Белнипиэнергопром, главная">
+        <span class="portal-brand-mark" style="background-image:url('{{ url_for('project_logo') }}')" aria-hidden="true"></span>
+        <span class="portal-brand-name">БЕЛНИПИЭНЕРГОПРОМ</span>
+    </a>
+    {% if portal_search_id %}
+    <form class="portal-search" role="search" aria-label="{{ portal_search_label }}">
+        <span class="portal-search-icon" aria-hidden="true"></span>
+        <input type="search" id="{{ portal_search_id }}" aria-label="{{ portal_search_label }}"
+               placeholder="{{ portal_search_label }}…" autocomplete="off">
+        <button type="button" class="portal-search-clear" aria-label="Очистить поиск" hidden>×</button>
+    </form>
+    {% endif %}
+    <div class="portal-nav-actions">
+        {% set profile_name = user_display|default(user, true) %}
+        <span class="portal-user d-none d-xl-inline">{{ profile_name }}</span>
+        {% if portal_section in ('news', 'support') %}
+        <a href="{{ url_for('index') }}" class="portal-nav-link">
+            <span class="portal-nav-arrow" aria-hidden="true">←</span>
+            <span>К ресурсам</span>
+        </a>
+        {% else %}
+        <a href="{{ url_for('news_page') }}" class="portal-nav-link">
+            <span class="portal-nav-newspaper" aria-hidden="true"></span>
+            <span>Новости</span>
+        </a>
+        {% endif %}
+        <div class="dropdown">
+            <button class="portal-user-toggle dropdown-toggle" type="button" data-bs-toggle="dropdown"
+                    aria-expanded="false" aria-label="Меню пользователя">
+                <span class="portal-avatar">{{ (profile_name or '?')[:1]|upper }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end portal-user-menu">
+                {% if is_admin %}
+                <li><a class="dropdown-item" href="{{ url_for('manage_page') }}">Администрирование</a></li>
+                <li><a class="dropdown-item" href="{{ url_for('manage_categories_page') }}">Разделы</a></li>
+                {% endif %}
+                {% if can_manage_resources %}
+                <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#addModal">+ Добавить ресурс</button></li>
+                {% endif %}
+                {% if is_admin or can_manage_resources %}
+                <li><hr class="dropdown-divider"></li>
+                {% endif %}
+                <li><a class="dropdown-item" href="{{ url_for('logout') }}">Выход</a></li>
+            </ul>
+        </div>
+    </div>
+</nav>

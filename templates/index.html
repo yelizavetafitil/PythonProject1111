@@ -7,8 +7,10 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <script src="{{ url_for('static', filename='js/portal-search.js') }}"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-responsive.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-glass.css') }}">
     <style>
         :root {
             --primary: #1c4f9c;
@@ -18,43 +20,6 @@
             --muted-text: #667f9f;
             --border: #d8e2f0;
             --card-shadow: 0 8px 22px rgba(21, 45, 84, 0.1);
-        }
-
-        body {
-            background-color: #081a48;
-            background-image:
-                radial-gradient(circle at 50% 42%, rgba(130, 230, 255, 0.18) 0%, rgba(130, 230, 255, 0) 48%),
-                linear-gradient(180deg, rgba(8, 26, 72, 0.56) 0%, rgba(8, 26, 72, 0.66) 100%),
-                url("{{ url_for('project_asset', filename='back4.png') }}");
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-            font-family: 'Inter', sans-serif;
-            color: var(--text);
-            -webkit-font-smoothing: antialiased;
-        }
-
-        /* Navbar - Clean White */
-        .navbar {
-            background: #ffffff;
-            border-bottom: 1px solid var(--border);
-            backdrop-filter: none;
-            padding: 12px 0;
-            position: sticky;
-            top: 0;
-            z-index: 1000;
-            box-shadow: 0 2px 10px rgba(20, 42, 75, 0.06);
-        }
-        .logo { text-decoration: none; display: flex; align-items: center; justify-content: flex-start; }
-        .logo img {
-            width: auto;
-            max-width: 100%;
-            max-height: 40px;
-            height: auto;
-            display: block;
-            object-fit: contain;
-            object-position: left center;
         }
 
         /* Categorized Grid - Vertical Layout (Best for Production) */
@@ -241,7 +206,6 @@
             box-shadow: 0 8px 20px rgba(17, 46, 90, 0.08);
             display: flex;
             flex-direction: column;
-            min-height: 100%;
         }
         .category-header {
             font-weight: 700; font-size: 12px; color: #5a7090;
@@ -283,10 +247,10 @@
             height: 100%;
             -webkit-tap-highlight-color: transparent;
         }
-        .card-link:focus,
         .card-link:focus-visible {
-            outline: none;
-            box-shadow: none;
+            outline: 2px solid var(--blue);
+            outline-offset: 2px;
+            border-radius: 10px;
         }
 
         .icon-container {
@@ -342,15 +306,6 @@
             .main-container {
                 padding: 16px 0 28px;
             }
-            .search-container {
-                max-width: none;
-                margin-bottom: 16px;
-                padding: 0 14px 0 16px;
-            }
-            .search-bar {
-                padding: 11px 0;
-                font-size: 16px;
-            }
             .portal-body {
                 grid-template-columns: 1fr;
             }
@@ -373,13 +328,6 @@
             .modal-body,
             .modal-header {
                 padding: 16px;
-            }
-        }
-
-        /* Телефон */
-        @media (max-width: 480px) {
-            .navbar {
-                padding: 8px 0;
             }
         }
 
@@ -406,48 +354,6 @@
         .hud-btn:hover { background: #f2f7ff; color: var(--primary); border-color: #8db8ff; }
         .btn-delete:hover { color: #c83939; border-color: #ef9d9d; background: #fff3f3; }
         .hud-btn-text { white-space: nowrap; }
-
-        /* Search Bar - flex: иконка и текст по одной вертикали */
-        .search-container {
-            max-width: 620px;
-            margin: 0 auto 22px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: rgba(255, 255, 255, 0.9);
-            border: 1px solid var(--border);
-            border-radius: 999px;
-            padding: 0 16px 0 18px;
-            box-shadow: 0 8px 20px rgba(17, 46, 90, 0.1);
-            transition: 0.2s;
-        }
-        .search-container:focus-within {
-            border-color: #94b4e4;
-            box-shadow: 0 0 0 3px rgba(98, 141, 209, 0.14), 0 10px 20px rgba(17, 46, 90, 0.12);
-        }
-        .search-icon-wrap {
-            flex-shrink: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #8aa1bf;
-            line-height: 0;
-        }
-        .search-icon-wrap svg { display: block; }
-        .search-bar {
-            flex: 1 1 auto;
-            min-width: 0;
-            width: auto;
-            border: none !important;
-            background: transparent !important;
-            box-shadow: none !important;
-            padding: 12px 0;
-            font-size: 14px;
-            line-height: 1.4;
-            color: var(--text);
-        }
-        .search-bar::placeholder { color: #97aac4; }
-        .search-bar:focus { outline: none; box-shadow: none !important; }
 
         /* Modal Overrides */
         .modal-content { border-radius: 12px; border: none; box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1); }
@@ -730,51 +636,191 @@
             .icon-picker { grid-template-columns: repeat(6, minmax(0, 1fr)); }
         }
 
+        /* Сетка: 4 колонки */
+        .main-container {
+            max-width: 1560px;
+            padding: 56px 40px 48px;
+        }
+        .portal-body {
+            grid-template-columns: minmax(0, .74fr) repeat(3, minmax(0, 1fr));
+            gap: 22px;
+        }
+        #resourcesGrid { display: contents; }
+        .resources-status {
+            grid-column: 2 / -1;
+            margin: 0;
+            padding: 20px;
+            border: 1px solid var(--glass-border);
+            border-radius: 18px;
+            color: var(--ink);
+            background: var(--glass-panel);
+        }
+        .portal-sidebar { position: static; max-height: none; gap: 16px; }
+
+        /* Стеклянные панели */
+        .nbrb-rates-panel,
+        .category-group {
+            padding: 14px 12px 14px;
+            border-radius: 24px;
+            background: var(--glass-panel);
+            border: 1px solid rgba(255, 255, 255, 0.55);
+            backdrop-filter: blur(14px);
+            box-shadow: var(--glass-shadow);
+        }
+        .category-header,
+        .nbrb-rates-title {
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--ink);
+            text-transform: uppercase;
+            letter-spacing: 0.01em;
+            border: 0;
+            padding: 2px 4px 0;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .panel-ico {
+            width: 40px; height: 40px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            display: inline-flex; align-items: center; justify-content: center;
+            color: var(--ink);
+            flex-shrink: 0;
+        }
+        .nbrb-rates-header { border: 0; padding: 0; margin-bottom: 0; gap: 12px; }
+        .nbrb-date-row input[type="date"] {
+            height: 44px;
+            border: 0;
+            border-radius: 12px;
+            padding: 0 14px;
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--ink);
+            background: #fff;
+        }
+        .nbrb-rates-table-wrap {
+            margin-top: 4px;
+            padding: 6px 12px 10px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.45);
+        }
+        .nbrb-rates-table th { color: var(--ink-soft); border-bottom: 0; padding-top: 8px; background: rgba(120, 160, 230, 0.25); }
+        .nbrb-rates-table th:first-child { border-radius: 8px 0 0 8px; padding-left: 8px; }
+        .nbrb-rates-table th:last-child { border-radius: 0 8px 8px 0; padding-right: 8px; }
+        .nbrb-rates-table td { padding: 10px 8px; border-bottom: 1px solid rgba(120, 150, 210, 0.3); font-size: 14px; }
+        .nbrb-code, .nbrb-value { color: var(--ink); font-weight: 700; }
+
+        .attendance-panel {
+            padding: 16px;
+            border-radius: 20px;
+            background: linear-gradient(180deg, rgba(222, 234, 255, 0.7) 0%, rgba(190, 210, 250, 0.62) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            backdrop-filter: blur(14px);
+            box-shadow: 0 14px 34px rgba(0, 12, 60, 0.22);
+        }
+        .attendance-title {
+            display: flex; align-items: center; gap: 12px;
+            font-size: 15px; font-weight: 700; color: var(--ink);
+            text-transform: none; letter-spacing: 0; margin-bottom: 4px;
+        }
+        .attendance-status, .attendance-time-label, .attendance-note { color: var(--ink-soft); padding-left: 34px; }
+        .attendance-times { padding-left: 34px; }
+        .attendance-time-value { color: var(--ink); }
+
+        .resource-grid { gap: 8px; }
+
+        /* Карточки-строки */
+        .resource-card {
+            background: var(--glass-surface);
+            border: 0;
+            border-radius: 18px;
+            padding: 10px 14px 10px 10px;
+            box-shadow: 0 4px 14px rgba(20, 50, 130, 0.12);
+            transition: transform .15s, box-shadow .15s;
+            justify-content: center;
+        }
+        .resource-card:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(20, 50, 130, 0.2); }
+        .card-link { align-items: center; gap: 14px; }
+        .icon-container {
+            width: 46px; height: 46px;
+            border-radius: 50%;
+            background: linear-gradient(180deg, #ffffff 0%, #e8f0ff 100%);
+            border: 0;
+            box-shadow: 0 2px 8px rgba(20, 60, 160, 0.15);
+            color: var(--blue);
+        }
+        .icon-container svg { width: 22px; height: 22px; }
+        .icon-container img { width: 24px; height: 24px; object-fit: contain; }
+        .card-title { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+        .card-desc { font-size: 12px; color: var(--ink-soft); line-height: 1.3; }
+        .card-chevron { color: #7f96c9; flex-shrink: 0; }
+        .admin-hud { right: 40px; top: 50%; transform: translateY(-50%); }
+
+        .main-container {
+            width: calc(100% - 80px);
+            max-width: none;
+            margin: 0 auto;
+            padding: 56px 0 48px;
+        }
+        .portal-body { align-items: start; }
+        .portal-body > .portal-sidebar,
+        #resourcesGrid .category-group { width: 100%; min-width: 0; }
+        .portal-sidebar > * { width: 100%; box-sizing: border-box; }
+
+        @media (max-width: 1199px) {
+            .portal-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 991px) {
+            .main-container { width: calc(100% - 32px); padding: 24px 0 32px; }
+        }
+        @media (max-width: 767px) {
+            .portal-body { grid-template-columns: 1fr; }
+            .portal-body.is-searching .portal-sidebar { order: 1; }
+            .resources-status { grid-column: 1 / -1; }
+        }
+
+        .has-support-launcher { padding-bottom: 72px; }
+        .support-launcher {
+            position: fixed;
+            left: max(14px, env(safe-area-inset-left));
+            bottom: max(14px, env(safe-area-inset-bottom));
+            z-index: 1020;
+            display: grid;
+            place-items: center;
+            width: 42px;
+            height: 42px;
+            border: 1px solid var(--glass-border);
+            border-radius: 50%;
+            background: var(--glass-panel);
+            color: var(--ink);
+            box-shadow: 0 5px 16px rgba(0, 12, 60, .28);
+            text-decoration: none;
+        }
+        .support-launcher:hover { background: #eaf2ff; color: var(--ink); }
+        .support-launcher:focus-visible, .support-launcher.is-search-match {
+            outline: 2px solid #dcecff;
+            outline-offset: 3px;
+        }
+        @media (pointer: coarse) {
+            .support-launcher { width: 44px; height: 44px; }
+        }
     </style>
 </head>
-<body class="portal-bg-fixed {{ 'is-admin' if can_manage_resources else '' }}">
+<body class="portal-bg-fixed portal-glass {{ 'is-admin' if can_manage_resources else '' }}">
 
-<nav class="navbar">
-    <div class="container portal-navbar-inner">
-        <a href="/" class="logo"><img src="{{ url_for('project_logo') }}" alt="Логотип РУП Белнипиэнергопром"></a>
-        <div class="topbar-actions">
-            <span class="topbar-user fw-medium text-muted d-none d-md-inline">{{ user }}</span>
-            <a href="/news" class="btn btn-outline-secondary btn-sm topbar-btn">
-                <span class="d-none d-sm-inline">Новости</span>
-                <span class="d-inline d-sm-none">Нов.</span>
-            </a>
-            {% if is_admin %}
-                <a href="/manage" class="btn btn-outline-secondary btn-sm topbar-btn">
-                    <span class="d-none d-xl-inline">Администрирование</span>
-                    <span class="d-inline d-xl-none">Админ</span>
-                </a>
-                <a href="/manage/categories" class="btn btn-outline-secondary btn-sm topbar-btn">
-                    <span class="d-none d-sm-inline">Разделы</span>
-                    <span class="d-inline d-sm-none">Разд.</span>
-                </a>
-            {% endif %}
-            {% if can_manage_resources %}
-                <button class="btn btn-primary btn-sm topbar-btn" data-bs-toggle="modal" data-bs-target="#addModal">
-                    <span class="d-none d-lg-inline">+ Добавить ресурс</span>
-                    <span class="d-none d-sm-inline d-lg-none">+ Ресурс</span>
-                    <span class="d-inline d-sm-none">+</span>
-                </button>
-            {% endif %}
-            <a href="/logout" class="btn btn-light btn-sm topbar-icon-btn" title="Выход"><i data-lucide="log-out" size="16"></i></a>
-        </div>
-    </div>
-</nav>
+{% with portal_search_id='searchInput', portal_search_label='Поиск сервисов и систем' %}
+    {% include '_portal_glass_nav.html' %}
+{% endwith %}
 
-<div class="container main-container">
-    <div class="search-container">
-        <span class="search-icon-wrap" aria-hidden="true"><i data-lucide="search" size="18"></i></span>
-        <input type="text" id="searchInput" class="search-bar" placeholder="Поиск сервисов и систем...">
-    </div>
+<main class="main-container{% if show_support_launcher %} has-support-launcher{% endif %}">
     <div class="portal-body">
         <div class="portal-sidebar">
         <aside class="nbrb-rates-panel" aria-label="Курсы валют НБ РБ">
             <div class="nbrb-rates-header">
-                <div class="nbrb-rates-title"><i data-lucide="landmark" size="14"></i> Курсы НБ РБ</div>
+                <div class="nbrb-rates-title"><span class="panel-ico"><i data-lucide="calendar" size="20"></i></span> Курсы НБ РБ</div>
                 <div class="nbrb-date-row">
                     <input type="date" id="nbrbDateInput" max="" aria-label="Дата курса">
                 </div>
@@ -793,7 +839,7 @@
             </div>
         </aside>
         <section class="attendance-panel" aria-labelledby="attendanceTitle">
-            <div class="attendance-title" id="attendanceTitle">Мой рабочий день</div>
+            <div class="attendance-title" id="attendanceTitle"><i data-lucide="info" size="22"></i><span>Мой рабочий день</span></div>
             <div class="attendance-status" id="attendanceStatus" role="status" aria-live="polite">Загрузка…</div>
             <div class="attendance-times" id="attendanceTimes" hidden>
                 <div><span class="attendance-time-label">Приход</span><span class="attendance-time-value" id="attendanceArrival">—</span></div>
@@ -803,8 +849,16 @@
         </section>
         </div>
         <div id="resourcesGrid"></div>
+        <p id="resourcesStatus" class="resources-status" role="status">Загрузка сервисов…</p>
     </div>
-</div>
+</main>
+
+{% if show_support_launcher %}
+<a id="supportLauncher" class="support-launcher" href="{{ url_for('technical_support') }}"
+   aria-label="Техническая поддержка" title="Техническая поддержка">
+    <i data-lucide="headphones" size="20" aria-hidden="true"></i>
+</a>
+{% endif %}
 
 {% if can_manage_resources %}
 <div class="modal fade" id="addModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
@@ -932,6 +986,7 @@
             return;
         }
         const iconPaths = {
+            headphones: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 1 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"></path>',
             search: '<circle cx="11" cy="11" r="7"></circle><line x1="16.65" y1="16.65" x2="21" y2="21"></line>',
             layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 12 12 17 22 12"></polyline><polyline points="2 17 12 22 22 17"></polyline>',
             settings: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.7l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.7-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.7.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.7 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.7.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.6 1.6 0 0 0 1 1.5h.1a1.6 1.6 0 0 0 1.7-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.7v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.6 1.6 0 0 0-1.5 1z"></path>',
@@ -983,7 +1038,8 @@
         '/knowledge-base': 'book',
         '/driver-trips': 'truck',
         '/ai-assistant': 'sparkles',
-        '/universalai': 'message-square'
+        '/universalai': 'message-square',
+        '/technical-support': 'headphones'
     };
 
     const RESOURCE_ICON_OPTIONS = [
@@ -1127,49 +1183,133 @@
         return `<img src="${getIcon(item.url)}" class="tile-icon" onerror="this.src=DEFAULT_RESOURCE_ICON">`;
     }
 
-    function getResourceIconName(item) {
+    function internalResourcePath(url) {
         try {
-            const parsed = new URL(item.url || '', window.location.origin);
+            const parsed = new URL(url || '', window.location.origin);
             if (parsed.origin !== window.location.origin) return '';
-            const normalizedPath = parsed.pathname.replace(/\/+$/, '') || '/';
-            return INTERNAL_ICON_BY_PATH[normalizedPath] || '';
+            return parsed.pathname.replace(/\/+$/, '') || '/';
         } catch {
             return '';
         }
     }
 
-    async function loadResources() {
-        const searchInput = document.getElementById('searchInput');
-        const q = searchInput ? searchInput.value : '';
-        const res = await fetch(`/get_resources?search=${encodeURIComponent(q)}&_=${Date.now()}`, {
-            cache: 'no-store',
-        });
-        allResources = await res.json();
-        const grid = document.getElementById('resourcesGrid');
-        const cats = [...new Set(allResources.map(r => r.category))].sort();
+    function getResourceIconName(item) {
+        return INTERNAL_ICON_BY_PATH[internalResourcePath(item.url)] || '';
+    }
 
-        grid.innerHTML = cats.map(cat => `
-            <div class="category-group">
-                <div class="category-header"><i data-lucide="layers" size="14"></i> ${cat}</div>
+    const resourceSearchInput = document.getElementById('searchInput');
+    const resourcesStatus = document.getElementById('resourcesStatus');
+    const supportLauncher = document.getElementById('supportLauncher');
+    const supportPath = {{ url_for('technical_support')|tojson }};
+    let resourceSearchTimer;
+    let resourceRequest;
+    let resourceSortables = [];
+
+    function scheduleResourceSearch() {
+        clearTimeout(resourceSearchTimer);
+        resourceRequest?.abort();
+        resourceSearchTimer = setTimeout(loadResources, 180);
+    }
+
+    const resourceSearchClear = bindPortalSearch(resourceSearchInput, scheduleResourceSearch, loadResources);
+
+    async function loadResources() {
+        clearTimeout(resourceSearchTimer);
+        resourceRequest?.abort();
+        const controller = new AbortController();
+        resourceRequest = controller;
+        const query = resourceSearchInput.value.trim();
+        resourcesStatus.parentElement.classList.toggle('is-searching', Boolean(query));
+        resourceSearchClear.hidden = resourceSearchInput.value.length === 0;
+        const endpoint = {{ url_for('get_resources')|tojson }};
+        const params = new URLSearchParams({ search: query });
+        try {
+            const response = await fetch(`${endpoint}?${params}`, {
+                cache: 'no-store',
+                signal: controller.signal,
+            });
+            if (response.status === 403 || response.status === 401) {
+                throw new Error('Сессия завершилась. Войдите в портал снова.');
+            }
+            if (!response.ok) throw new Error('Не удалось загрузить сервисы. Повторите поиск.');
+            const items = await response.json();
+            if (!Array.isArray(items)) throw new Error('Не удалось загрузить сервисы. Повторите поиск.');
+            if (controller.signal.aborted) return;
+            allResources = items;
+            renderResources(query);
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            allResources = [];
+            renderResources(query, error instanceof TypeError || error instanceof SyntaxError
+                ? 'Не удалось загрузить сервисы. Повторите поиск.'
+                : error.message);
+        }
+    }
+
+    function categoryLabel(value) {
+        return String(value ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+    }
+
+    function categoryKey(value) {
+        return categoryLabel(value).toLocaleLowerCase('ru');
+    }
+
+    const categoryOrder = new Map([
+        ['энергопром', 0],
+        ['енергопром', 0],
+        ['energoprom', 0],
+        ['сервисы', 1],
+        ['справочники', 2],
+    ]);
+
+    function renderResources(query, error = '') {
+        const grid = document.getElementById('resourcesGrid');
+        for (const sortable of resourceSortables) sortable.destroy();
+        resourceSortables = [];
+        const cards = allResources.filter(resource => internalResourcePath(resource.url) !== supportPath);
+        const supportMatch = Boolean(query && supportLauncher && cards.length < allResources.length);
+        supportLauncher?.classList.toggle('is-search-match', supportMatch);
+        resourcesStatus.textContent = error || (supportMatch
+            ? 'Техническая поддержка — значок в левом нижнем углу.'
+            : query ? 'По вашему запросу ничего не найдено.' : 'Нет доступных сервисов.');
+        resourcesStatus.hidden = !error && (cards.length > 0 || (!query && supportLauncher !== null));
+        const groups = new Map();
+        for (const resource of cards) {
+            const key = categoryKey(resource.category);
+            if (!groups.has(key)) {
+                groups.set(key, { category: resource.category, label: categoryLabel(resource.category), resources: [] });
+            }
+            groups.get(key).resources.push(resource);
+        }
+        const sortedGroups = [...groups.entries()].sort(([keyA, groupA], [keyB, groupB]) => {
+            const priorityA = categoryOrder.get(keyA) ?? 3;
+            const priorityB = categoryOrder.get(keyB) ?? 3;
+            return priorityA - priorityB || groupA.label.localeCompare(groupB.label, 'ru');
+        });
+
+        grid.innerHTML = sortedGroups.map(([, { category, label, resources }]) => `
+            <div class="category-group" data-category="${escapeHtml(category)}">
+                <div class="category-header"><span class="panel-ico"><i data-lucide="layers" size="20"></i></span><span>${escapeHtml(label || "Без раздела")}</span></div>
                 <div class="resource-grid sortable-list">
-                    ${allResources.filter(r => r.category === cat).map(item => `
+                    ${resources.map(item => `
                         <div class="resource-card" data-id="${item.id}">
                             ${canManageResources ? `<div class="admin-hud"><button type="button" class="hud-btn" onclick="openEdit(${item.id})"><i data-lucide="settings" size="13"></i></button><button type="button" class="hud-btn btn-delete" onclick="delItem(${item.id})"><i data-lucide="trash-2" size="13"></i></button></div>` : ''}
-                            <a href="${item.url}" target="_blank" class="card-link">
+                            <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="card-link">
                                 <div class="icon-container">
                                     ${renderResourceIcon(item)}
                                 </div>
                                 <div class="card-body">
-                                    <h6 class="card-title">${item.title}</h6>
-                                    <p class="card-desc">${item.desc || ''}</p>
+                                    <h6 class="card-title">${escapeHtml(item.title)}</h6>
+                                    <p class="card-desc">${escapeHtml(item.desc || '')}</p>
                                 </div>
+                                <i data-lucide="chevron-right" class="card-chevron" size="18"></i>
                             </a>
                         </div>`).join('')}
                 </div>
             </div>`).join('');
         renderIcons();
-        if (isMasterAdmin) {
-            document.querySelectorAll('.sortable-list').forEach((l) => new Sortable(l, {
+        if (isMasterAdmin && !query && window.Sortable) {
+            resourceSortables = Array.from(grid.querySelectorAll('.sortable-list'), (list) => new Sortable(list, {
                 group: 'shared',
                 animation: 150,
                 onEnd: saveOrder,
@@ -1178,19 +1318,30 @@
     }
 
     async function saveOrder() {
-        if (!isMasterAdmin) return;
+        if (!isMasterAdmin || resourceSearchInput.value.trim()) return;
+        const resourcesById = new Map(allResources.map(resource => [resource.id, resource]));
         const order = [];
-        document.querySelectorAll('#resourcesGrid .category-group').forEach((s) => {
-            const cat = s.querySelector('.category-header').innerText.trim();
-            s.querySelectorAll('[data-id]').forEach((i) => {
-                order.push({ id: parseInt(i.dataset.id, 10), category: cat });
+        document.querySelectorAll('#resourcesGrid .category-group').forEach((group) => {
+            const destination = group.dataset.category;
+            const destinationKey = categoryKey(destination);
+            group.querySelectorAll('.resource-card').forEach((card) => {
+                const id = Number(card.dataset.id);
+                const current = resourcesById.get(id).category;
+                // Reordering within a combined display group preserves the stored category.
+                const category = categoryKey(current) === destinationKey ? current : destination;
+                order.push({ id, category });
             });
         });
-        await fetch('/reorder', {
+        const response = await fetch('/reorder', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(order),
         });
+        if (!response.ok) {
+            await loadResources();
+            return;
+        }
+        for (const { id, category } of order) resourcesById.get(id).category = category;
     }
 
     async function loadGroups() {
@@ -1397,8 +1548,7 @@
                     alert(data.error || 'Не удалось сохранить ресурс');
                     return;
                 }
-                const searchInput = document.getElementById('searchInput');
-                if (searchInput && searchInput.value.trim()) searchInput.value = '';
+                resourceSearchInput.value = '';
                 await loadCategories();
                 await loadResources();
                 bootstrap.Modal.getInstance(document.getElementById('addModal'))?.hide();
@@ -1525,13 +1675,14 @@
             document.querySelectorAll('.group-dropdown').forEach(el => el.classList.remove('open'));
         }
     });
-    document.getElementById('searchInput').oninput = loadResources;
 
     function escapeHtml(s) {
-        return String(s)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
+        return String(s ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&#39;');
     }
 
     function nbrbTodayIso() {
@@ -1670,24 +1821,24 @@
         }
     }
 
-    window.onload = async () => {
+    window.addEventListener('DOMContentLoaded', async () => {
         initConfirmModal();
         initNbrbRatesWidget();
         loadAttendanceWidget();
         setInterval(() => {
             if (!document.hidden) loadAttendanceWidget();
         }, 60_000);
-        await loadGroups();
-        await loadCategories();
+        loadResources();
         if (canManageResources) {
+            await loadGroups();
+            await loadCategories();
             initIconPicker('addIconPicker', 'addIconValue');
             initIconPicker('editIconPicker', 'editIconValue');
         }
-        loadResources();
         if ({{ 'true' if show_portal_alert else 'false' }}) {
             loadPortalAlertPopup();
         }
-    };
+    });
 </script>
 </body>
 </html>

@@ -8,174 +8,118 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-responsive.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-glass.css') }}">
+    <script src="{{ url_for('static', filename='js/portal-search.js') }}"></script>
     <style>
-        :root {
-            --primary: #1c4f9c;
-            --primary-soft: #2a65c0;
-            --text: #1c2f4b;
-            --muted-text: #667f9f;
-            --border: #d8e2f0;
-            --card-shadow: 0 8px 22px rgba(21, 45, 84, 0.1);
+        body.portal-news {
+            --primary: var(--ink);
+            --primary-soft: #234da1;
+            --text: var(--ink);
+            --muted-text: var(--ink-soft);
+            --border: #cbd9ee;
         }
-        body {
-            background-color: #081a48;
-            background-image:
-                radial-gradient(circle at 50% 42%, rgba(130, 230, 255, 0.18) 0%, rgba(130, 230, 255, 0) 48%),
-                linear-gradient(180deg, rgba(8, 26, 72, 0.56) 0%, rgba(8, 26, 72, 0.66) 100%),
-                url("{{ url_for('project_asset', filename='back4.png') }}");
-            background-size: cover;
-            background-position: center;
-            background-repeat: no-repeat;
-            background-attachment: fixed;
-            font-family: 'Inter', sans-serif;
-            color: var(--text);
-            -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
-        }
-        .navbar {
-            background: #ffffff;
-            border-bottom: 1px solid var(--border);
-            backdrop-filter: none;
-            padding: 12px 0;
-            position: sticky;
-            top: 0;
-            z-index: 1000;
-            box-shadow: 0 2px 10px rgba(20, 42, 75, 0.06);
-        }
-        .logo { text-decoration: none; display: flex; align-items: center; justify-content: flex-start; }
-        .logo img {
-            width: auto;
-            max-width: 100%;
-            max-height: 40px;
-            height: auto;
-            display: block;
-            object-fit: contain;
-            object-position: left center;
-        }
-        .topbar-user { font-size: 15px; color: #4d678b; margin-right: 4px; }
-        .topbar-btn {
-            height: 40px;
-            border-radius: 10px !important;
-            padding: 0 16px !important;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 600;
+
+        .btn-primary {
+            --bs-btn-bg: var(--primary);
+            --bs-btn-border-color: var(--primary);
+            --bs-btn-hover-bg: var(--primary-soft);
+            --bs-btn-hover-border-color: var(--primary-soft);
         }
         .btn-outline-secondary {
-            color: var(--primary);
-            border-color: var(--primary);
-            border-radius: 8px;
-            font-weight: 600;
+            --bs-btn-color: var(--primary);
+            --bs-btn-border-color: var(--border);
+            --bs-btn-hover-bg: #eaf1ff;
+            --bs-btn-hover-color: var(--primary);
+            --bs-btn-hover-border-color: var(--primary-soft);
         }
-        .btn-outline-secondary:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
-        .btn-primary {
-            background: var(--primary);
-            border-color: var(--primary);
-            border-radius: 8px;
-            font-weight: 600;
-        }
-        .btn-primary:hover { background: var(--primary-soft); border-color: var(--primary-soft); }
-        .btn-light { background: var(--primary); border-color: var(--primary); color: #fff; }
-        .btn-light:hover { background: var(--primary-soft); border-color: var(--primary-soft); color: #fff; }
+        .btn-primary, .btn-outline-secondary { border-radius: 10px; font-weight: 600; }
 
-        .main-container {
+        .news-main {
+            width: calc(100% - 80px);
+            max-width: 1540px;
             margin: 0 auto;
-            padding: 26px 0 34px;
-            position: relative;
-            width: 100%;
+            padding: 56px 0 48px;
         }
-        .panel {
-            background: rgba(255, 255, 255, 0.84);
-            border: 1px solid rgba(205, 220, 243, 0.88);
-            border-radius: 14px;
-            backdrop-filter: blur(3px);
-            box-shadow: var(--card-shadow);
-            padding: 18px;
+        .news-panel {
+            padding: clamp(14px, 2.4vw, 26px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            background: var(--glass-panel);
+            box-shadow: var(--glass-shadow);
+            backdrop-filter: blur(14px);
         }
-        .hero-row {
+        .news-heading {
             display: flex;
+            flex-wrap: wrap;
+            align-items: center;
             justify-content: space-between;
-            align-items: flex-start;
-            gap: 12px;
-            margin-bottom: 14px;
-            padding-bottom: 10px;
-            border-bottom: 1px solid #dfe8f5;
+            gap: 10px 18px;
+            margin-bottom: 18px;
         }
-        .hero-title { margin: 0; font-size: 20px; font-weight: 700; color: #1e4f95; }
-        .hero-subtitle { margin: 6px 0 0; color: #5e7798; font-size: 14px; }
+        .news-heading h1 {
+            margin: 0;
+            color: var(--ink);
+            font-size: clamp(22px, 2.5vw, 32px);
+            line-height: 1.18;
+            font-weight: 750;
+        }
+        #newNewsBtn { min-height: 40px; }
 
-        .news-feed { display: grid; gap: 14px; }
+        .news-feed {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+        }
         .news-card {
             display: grid;
-            grid-template-columns: 200px minmax(0, 1fr);
-            gap: 14px;
-            align-items: stretch;
+            grid-template-columns: minmax(106px, 29%) minmax(0, 1fr);
+            align-items: center;
+            gap: 15px;
             width: 100%;
-            text-align: left;
-            background: #fff;
-            border: 1px solid var(--border);
-            border-radius: 12px;
-            padding: 12px;
-            cursor: pointer;
-            transition: all 0.15s ease;
+            min-width: 0;
+            padding: 11px;
+            text-align: start;
+            background: var(--glass-surface);
+            border: 1px solid transparent;
+            border-radius: 18px;
+            box-shadow: 0 4px 14px rgba(20, 50, 130, .12);
+            transition: box-shadow .15s, border-color .15s;
         }
-        .news-card:hover {
-            border-color: #98b8e5;
-            box-shadow: 0 10px 18px rgba(17, 46, 90, 0.1);
-            transform: translateY(-1px);
+        .news-card:hover, .news-card:focus-visible {
+            border-color: #89a9e1;
+            box-shadow: 0 8px 20px rgba(20, 50, 130, .2);
         }
         .news-card.is-featured {
-            grid-template-columns: minmax(280px, 1.05fr) minmax(0, 1fr);
-            gap: 0;
-            padding: 0;
-            overflow: hidden;
-            border: 1px solid rgba(28, 79, 156, 0.22);
-            box-shadow: 0 14px 34px rgba(17, 46, 90, 0.14);
-            background:
-                linear-gradient(135deg, rgba(28, 79, 156, 0.06) 0%, rgba(255, 255, 255, 0) 42%),
-                #fff;
+            grid-column: 1 / -1;
+            grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+            padding: clamp(11px, 1.25vw, 18px);
+            gap: clamp(14px, 2.4vw, 34px);
         }
-        .news-card.is-featured:hover {
-            border-color: rgba(28, 79, 156, 0.38);
-            box-shadow: 0 18px 40px rgba(17, 46, 90, 0.18);
-            transform: translateY(-2px);
-        }
-        .news-card.is-featured.no-image {
+        .news-card.no-image {
             grid-template-columns: 1fr;
-            padding: 22px 24px;
+            padding: 16px 18px;
         }
-        .news-card.no-image { grid-template-columns: 1fr; }
         .news-card-media {
-            border-radius: 10px;
+            position: relative;
             overflow: hidden;
-            background: linear-gradient(135deg, #d9e6f8, #eef4ff);
-            min-height: 128px;
-            height: 100%;
+            aspect-ratio: 4 / 3;
+            min-height: 108px;
+            border-radius: 12px;
+            background: #e1ecff;
         }
         .news-card.is-featured .news-card-media {
-            border-radius: 0;
-            min-height: 280px;
-            position: relative;
-        }
-        .news-card.is-featured .news-card-media::after {
-            content: "";
-            position: absolute;
-            inset: 0;
-            background: linear-gradient(90deg, transparent 55%, rgba(255, 255, 255, 0.12) 100%);
-            pointer-events: none;
+            aspect-ratio: 16 / 9;
+            max-height: 335px;
+            min-height: 170px;
         }
         .news-card-media img {
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
             object-fit: cover;
-            display: block;
         }
-        .news-card-body { display: flex; flex-direction: column; min-width: 0; }
-        .news-card.is-featured .news-card-body {
-            justify-content: center;
-            padding: 22px 24px 24px;
-        }
+        .news-card-body { min-width: 0; padding: 4px 6px 4px 0; }
         .news-card-meta {
             display: flex;
             flex-wrap: wrap;
@@ -218,13 +162,13 @@
             font-size: clamp(22px, 2.4vw, 28px);
             line-height: 1.22;
             letter-spacing: -0.02em;
-            color: #143a78;
+            color: var(--ink);
         }
         .news-card:hover .news-card-title { color: var(--primary); }
         .news-preview {
             margin: 8px 0 0;
             font-size: 13px;
-            color: #5a7090;
+            color: var(--ink-soft);
             line-height: 1.5;
             display: -webkit-box;
             -webkit-line-clamp: 3;
@@ -235,7 +179,7 @@
             -webkit-line-clamp: 5;
             font-size: 15px;
             line-height: 1.55;
-            color: #3f5675;
+            color: var(--ink-soft);
             margin-top: 12px;
             max-width: 38rem;
         }
@@ -257,7 +201,7 @@
 
         .modal-content {
             border: 0;
-            border-radius: 14px;
+            border-radius: 18px;
         }
         #newsEditorModal.modal,
         #newsViewModal.modal {
@@ -320,7 +264,7 @@
         .news-modal-title {
             font-size: 20px;
             font-weight: 700;
-            color: #1e4f95;
+            color: var(--ink);
             overflow-wrap: anywhere;
             line-height: 1.3;
         }
@@ -377,25 +321,25 @@
         }
         .image-preview-actions { margin-top: 8px; }
 
+        @media (max-width: 991px) {
+            .news-main { width: calc(100% - 32px); padding: 24px 0 32px; }
+            .news-feed { grid-template-columns: minmax(0, 1fr); }
+        }
+
+        @media (max-width: 575px) {
+            .news-panel { border-radius: 18px; }
+            .news-feed { gap: 10px; }
+            .news-card, .news-card.is-featured { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+            .news-card-media, .news-card.is-featured .news-card-media {
+                aspect-ratio: 16 / 9;
+                min-height: 0;
+                max-height: 230px;
+            }
+            .news-card-body { padding: 0 3px 3px; }
+            .news-card.is-featured .news-card-title { font-size: 20px; }
+        }
+
         @media (max-width: 700px) {
-            .news-card,
-            .news-card.is-featured {
-                grid-template-columns: 1fr;
-            }
-            .news-card-media {
-                min-height: 150px;
-                height: 150px;
-            }
-            .news-card.is-featured .news-card-media {
-                min-height: 200px;
-                height: 200px;
-            }
-            .news-card.is-featured .news-card-body {
-                padding: 16px;
-            }
-            .news-card.is-featured .news-card-title {
-                font-size: 20px;
-            }
             #newsEditorModal .modal-dialog,
             #newsViewModal .modal-dialog {
                 margin: 8px auto;
@@ -411,35 +355,25 @@
         }
     </style>
 </head>
-<body class="portal-bg-fixed">
-<nav class="navbar">
-    <div class="container portal-navbar-inner">
-        <a href="/" class="logo"><img src="{{ url_for('project_logo') }}" alt="Логотип РУП Белнипиэнергопром"></a>
-        <div class="topbar-actions">
-            <span class="topbar-user fw-medium text-muted d-none d-md-inline">{{ user_display }}</span>
-            <a href="/" class="btn btn-outline-secondary btn-sm topbar-btn">К ресурсам</a>
-            <a href="/logout" class="btn btn-light btn-sm topbar-btn">Выход</a>
-        </div>
-    </div>
-</nav>
+<body class="portal-bg-fixed portal-glass portal-news">
+{% with portal_section='news', portal_search_id='newsSearchInput', portal_search_label='Поиск по новостям' %}
+    {% include '_portal_glass_nav.html' %}
+{% endwith %}
 
-<div class="container main-container">
-    <section class="panel">
-        <div class="hero-row">
-            <div>
-                <h1 class="hero-title">Новости предприятия</h1>
-                <p class="hero-subtitle">События и объявления РУП «Белнипиэнергопром»</p>
-            </div>
+<main class="news-main">
+    <section class="news-panel" aria-labelledby="newsHeading">
+        <div class="news-heading">
+            <h1 id="newsHeading">Новости предприятия</h1>
             {% if can_manage_news %}
-            <button type="button" class="btn btn-primary btn-sm topbar-btn" id="newNewsBtn">+ Новость</button>
+            <button type="button" class="btn btn-primary btn-sm" id="newNewsBtn">+ Новость</button>
             {% endif %}
         </div>
         <div id="newsList" class="news-feed"></div>
-        <div id="newsEmpty" class="news-empty d-none">Пока нет опубликованных новостей.</div>
+        <p id="newsEmpty" class="news-empty mb-0" role="status">Загрузка новостей…</p>
     </section>
-</div>
+</main>
 
-<div class="modal fade" id="newsViewModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="newsViewModal" tabindex="-1" aria-labelledby="modalTitle" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">
@@ -464,7 +398,7 @@
 </div>
 
 {% if can_manage_news %}
-<div class="modal fade" id="newsEditorModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade" id="newsEditorModal" tabindex="-1" aria-labelledby="editorTitle" aria-hidden="true">
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header">
@@ -518,7 +452,9 @@
 
 <script>
     const canManageNews = {{ 'true' if can_manage_news else 'false' }};
-    let newsItems = [];
+    const newsSearchInput = document.getElementById("newsSearchInput");
+    let newsItems = null;
+    bindPortalSearch(newsSearchInput, renderList);
     let modalNewsId = null;
     let newsViewModal = null;
     let newsEditorModal = null;
@@ -581,20 +517,34 @@
         return data;
     }
 
+    function normalizeNewsSearch(value) {
+        return String(value ?? "").normalize("NFC").toLowerCase().replaceAll("ё", "е");
+    }
+
     function renderList() {
+        if (newsItems === null) return;
         const list = document.getElementById("newsList");
         const empty = document.getElementById("newsEmpty");
-        if (!newsItems.length) {
+        const query = normalizeNewsSearch(newsSearchInput.value).trim();
+        const terms = query ? query.split(/\s+/) : [];
+        const results = terms.length ? newsItems.filter((item) => {
+            const text = normalizeNewsSearch(`${item.title} ${item.body}`);
+            return terms.every((term) => text.includes(term));
+        }) : newsItems;
+        if (!results.length) {
             list.innerHTML = "";
-            empty.classList.remove("d-none");
-            empty.textContent = canManageNews
-                ? "Новостей пока нет. Нажмите «+ Новость», чтобы опубликовать первую."
-                : "Пока нет опубликованных новостей.";
+            empty.hidden = false;
+            empty.textContent = terms.length
+                ? "По вашему запросу новости не найдены."
+                : canManageNews
+                    ? "Новостей пока нет. Нажмите «+ Новость», чтобы опубликовать первую."
+                    : "Пока нет опубликованных новостей.";
             return;
         }
-        empty.classList.add("d-none");
-        const featuredId = (newsItems.find((item) => item.is_main) || newsItems[0]).id;
-        list.innerHTML = newsItems.map((item) => {
+        empty.hidden = true;
+        const featuredItem = results.find((item) => item.is_main) || (!terms.length ? results[0] : null);
+        const featuredId = featuredItem?.id;
+        list.innerHTML = results.map((item) => {
             const featured = item.id === featuredId;
             const hasImage = !!item.image_url;
             const badges = [];
@@ -720,17 +670,15 @@
         const url = canManageNews ? "/api/news?all=1" : "/api/news";
         newsItems = await requestJson(url);
         renderList();
-        const params = new URLSearchParams(window.location.search);
-        const focusId = Number(params.get("id") || 0);
-        if (focusId) openNews(focusId);
     }
 
     if (canManageNews) {
         document.getElementById("newNewsBtn").addEventListener("click", () => openEditor(null));
         document.getElementById("modalEditBtn").addEventListener("click", () => {
             const item = newsItems.find((entry) => entry.id === modalNewsId);
-            if (newsViewModal) newsViewModal.hide();
-            if (item) openEditor(item);
+            if (!item) return;
+            document.getElementById("newsViewModal").addEventListener("hidden.bs.modal", () => openEditor(item), { once: true });
+            newsViewModal.hide();
         });
         document.getElementById("newsImage").addEventListener("change", (event) => {
             const file = event.target.files && event.target.files[0];
@@ -791,8 +739,11 @@
         });
     }
 
-    loadNews().catch((error) => {
-        document.getElementById("newsEmpty").classList.remove("d-none");
+    loadNews().then(() => {
+        const focusId = Number(new URLSearchParams(window.location.search).get("id") || 0);
+        if (focusId) openNews(focusId);
+    }).catch((error) => {
+        document.getElementById("newsEmpty").hidden = false;
         document.getElementById("newsEmpty").textContent = error.message || "Не удалось загрузить новости";
     });
 </script>

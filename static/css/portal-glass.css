@@ -1,0 +1,233 @@
+body.portal-glass {
+    --ink: #12307f;
+    --ink-soft: #395b9d;
+    --blue: #1d4ed8;
+    --glass-panel: linear-gradient(180deg, rgba(222, 234, 255, .9), rgba(190, 210, 250, .82));
+    --glass-surface: rgba(255, 255, 255, .94);
+    --glass-border: rgba(255, 255, 255, .58);
+    --glass-shadow: 0 18px 40px rgba(0, 12, 60, .28);
+    font-family: 'Inter', system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+}
+
+body.portal-bg-fixed.portal-glass::before {
+    background-color: #06174a;
+    background-image: url('/assets/back4.jpg');
+}
+
+.portal-glass-nav {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(180px, 2fr) minmax(max-content, 1fr);
+    align-items: center;
+    gap: 0 clamp(12px, 1.5vw, 26px);
+    position: relative;
+    z-index: 1000;
+    min-height: 72px;
+}
+
+.portal-brand {
+    display: flex;
+    align-items: center;
+    justify-self: start;
+    align-self: stretch;
+    gap: 11px;
+    min-width: 0;
+    padding: 0 clamp(45px, 5.6vw, 110px) 0 clamp(20px, 2.3vw, 40px);
+    border-radius: 0 0 130px 0 / 0 0 72px 0;
+    background: linear-gradient(180deg, #fff, #f1f6ff);
+    color: var(--ink);
+    text-decoration: none;
+    box-shadow: 0 8px 24px rgba(0, 10, 50, .25);
+}
+
+.portal-brand-mark {
+    flex: 0 0 37px;
+    height: 36px;
+    background: no-repeat left center / auto 100%;
+}
+
+.portal-brand-name {
+    font-weight: 800;
+    font-size: 15px;
+    white-space: nowrap;
+}
+
+.portal-search {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    min-height: 48px;
+    padding: 2px 10px 2px 18px;
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    background: rgba(231, 240, 255, .89);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 6px 20px rgba(0, 20, 80, .2);
+}
+
+.portal-search:focus-within {
+    outline: 2px solid #82b3ff;
+    outline-offset: 2px;
+}
+
+.portal-search-icon {
+    position: relative;
+    width: 13px;
+    height: 13px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    flex: 0 0 13px;
+    margin-inline-end: 4px;
+    color: var(--ink);
+}
+
+.portal-search-icon::after {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 2px;
+    left: 9px;
+    top: 9px;
+    transform: rotate(45deg);
+    transform-origin: left;
+    border-radius: 1px;
+    background: currentColor;
+}
+
+.portal-search input {
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+}
+
+.portal-search input::placeholder { color: var(--ink-soft); opacity: 1; }
+.portal-search input::-webkit-search-cancel-button { appearance: none; }
+
+.portal-search-clear {
+    min-width: 34px;
+    min-height: 34px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ink);
+    font-size: 23px;
+    line-height: 1;
+}
+
+.portal-search-clear:hover { background: rgba(35, 73, 145, .13); }
+
+.portal-nav-actions {
+    grid-column: 3;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: clamp(6px, .8vw, 14px);
+    min-width: 0;
+    padding-right: clamp(16px, 2.3vw, 40px);
+}
+
+.portal-user {
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #fff;
+    font-size: 13px;
+    text-shadow: 0 1px 5px #06174a;
+}
+
+.portal-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 5px;
+    border-radius: 5px;
+    color: #f7fbff;
+    font-size: 15px;
+    font-weight: 650;
+    text-decoration: none;
+    text-shadow: 0 1px 3px #0b2455;
+    white-space: nowrap;
+}
+
+.portal-nav-link:hover { color: #dcecff; }
+.portal-nav-link:focus-visible { outline: 2px solid #dcecff; outline-offset: 2px; }
+
+.portal-nav-newspaper {
+    position: relative;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid currentColor;
+    border-radius: 3px;
+}
+
+.portal-nav-newspaper::after {
+    content: "";
+    position: absolute;
+    inset: 3px 2px;
+    border-block: 1px solid currentColor;
+}
+
+.portal-nav-arrow { flex: none; font-size: 18px; line-height: 1; }
+
+.portal-user-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #fff;
+}
+
+.portal-avatar {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: #0b2a86;
+    color: #fff;
+    font-weight: 700;
+}
+
+.portal-user-menu { border: 0; border-radius: 14px; box-shadow: var(--glass-shadow); padding: 8px; }
+.portal-user-menu .dropdown-item { border-radius: 8px; font-size: 14px; color: var(--ink); }
+.portal-user-menu .dropdown-item:hover { background: #e8f0ff; }
+
+@media (max-width: 991px) {
+    .portal-glass-nav { grid-template-columns: minmax(0, 1fr) auto; gap: 12px 8px; padding-bottom: 12px; }
+    .portal-brand { min-height: 60px; padding-inline: 16px clamp(18px, 6vw, 60px); }
+    .portal-search { grid-column: 1 / -1; grid-row: 2; margin: 0 16px; }
+    .portal-nav-actions { grid-column: 2; grid-row: 1; }
+}
+
+@media (max-width: 560px) {
+    .portal-brand { min-height: 52px; padding-inline: 11px 16px; gap: 5px; }
+    .portal-brand-mark { flex-basis: 24px; height: 24px; }
+    .portal-brand-name { overflow: hidden; text-overflow: ellipsis; font-size: clamp(10px, 2.9vw, 13px); }
+    .portal-nav-actions { padding-right: 10px; }
+    .portal-nav-link { min-height: 36px; gap: 5px; font-size: 12px; }
+    .portal-nav-newspaper { width: 13px; height: 13px; }
+    .portal-nav-arrow { font-size: 15px; }
+    .portal-avatar { width: 30px; height: 30px; font-size: 12px; }
+    .portal-user-toggle { gap: 2px; }
+    .portal-search input { font-size: 16px; }
+}
+
+@media (pointer: coarse) {
+    .portal-nav-link { min-height: 44px; }
+}

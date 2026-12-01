@@ -11,7 +11,8 @@ import threading
 import tempfile
 import sys
 import subprocess
-from contextlib import contextmanager
+import unicodedata
+from contextlib import closing, contextmanager
 import calendar
 import smtplib
 from email.message import EmailMessage
@@ -36,6 +37,8 @@ import uuid
 from flask import (
     Flask,
     Response,
+    abort,
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -134,7 +137,12 @@ RESOURCE_PATH_DEFAULT_ICONS = {
     '/driver-trips': 'truck',
     '/ai-assistant': 'sparkles',
     '/universalai': 'message-square',
+    '/technical-support': 'headphones',
 }
+SUPPORT_PATH = '/technical-support'
+SUPPORT_TITLE = 'Техническая поддержка'
+SOFTWARE_SUPPORT_TITLE = 'Техническая поддержка ПО'
+SUPPORT_STATUSES = {'new': 'Новая', 'in_progress': 'В работе', 'resolved': 'Выполнена'}
 
 
 def normalize_resource_icon(raw_value):
@@ -927,7 +935,7 @@ def _user_has_group_access_to_resource_url(username, url_path, conn=None):
     if own_conn:
         conn = get_db_connection()
     try:
-        user_ad_groups = get_user_ad_groups_by_username(login)
+        user_ad_groups = None
         group_map, users_group_id = _load_resource_group_access_maps(conn)
         rows = conn.execute('''
             SELECT r.url, GROUP_CONCAT(ga.group_id) as group_ids
@@ -940,8 +948,10 @@ def _user_has_group_access_to_resource_url(username, url_path, conn=None):
             if path != url_path:
                 continue
             g_ids = [g for g in (row['group_ids'] or '').split(',') if g]
+            if g_ids and user_ad_groups is None:
+                user_ad_groups = get_user_ad_groups_by_username(login)
             if _resource_grants_access(
-                login, path, g_ids, group_map, users_group_id, user_ad_groups
+                login, path, g_ids, group_map, users_group_id, user_ad_groups or []
             ):
                 return True
         return False
@@ -1429,8 +1439,50 @@ def _knowledge_base_resolve_file_path(category_name, relative_file_path):
     return target_path
 
 
+def _init_support(conn):
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS support_staff (
+            username TEXT PRIMARY KEY
+        )
+    ''')
+    conn.execute('''
+        CREATE TABLE IF NOT EXISTS support_tickets (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject TEXT NOT NULL,
+            description TEXT NOT NULL,
+            author_login TEXT NOT NULL,
+            author_name TEXT NOT NULL,
+            author_department TEXT NOT NULL DEFAULT '',
+            author_email TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'in_progress', 'resolved')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    ''')
+    conn.execute('CREATE INDEX IF NOT EXISTS support_tickets_author ON support_tickets(author_login, id)')
+    conn.execute('''
+        UPDATE resources SET title = ?
+        WHERE TRIM(title) = ? AND RTRIM(TRIM(url), '/') <> ?
+    ''', (SOFTWARE_SUPPORT_TITLE, SUPPORT_TITLE, SUPPORT_PATH))
+    if conn.execute("SELECT 1 FROM resources WHERE RTRIM(TRIM(url), '/') = ?", (SUPPORT_PATH,)).fetchone():
+        return
+    old_link = conn.execute(
+        'SELECT category, position FROM resources WHERE title = ? ORDER BY position, id LIMIT 1',
+        (SOFTWARE_SUPPORT_TITLE,),
+    ).fetchone()
+    category = old_link['category'] if old_link else 'Сервисы'
+    position = old_link['position'] if old_link else conn.execute(
+        'SELECT COALESCE(MAX(position), -1) + 1 FROM resources'
+    ).fetchone()[0]
+    conn.execute('INSERT OR IGNORE INTO categories (name) VALUES (?)', (category,))
+    conn.execute('''
+        INSERT INTO resources (title, url, category, desc, position, icon)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''', (SUPPORT_TITLE, SUPPORT_PATH, category, 'Оставить заявку и проверить её статус', position, 'headphones'))
+
+
 def init_db():
-    with get_db_connection() as conn:
+    with closing(get_db_connection()) as conn, conn:
         # 1. Проверяем/Обновляем таблицу ресурсов (удаляем старый столбец access_group_id если он мешает)
         conn.execute('''
             CREATE TABLE IF NOT EXISTS resources (
@@ -1642,6 +1694,7 @@ def init_db():
             normalized_url = normalize_resource_url(row['url'])
             if normalized_url != row['url']:
                 conn.execute('UPDATE resources SET url = ? WHERE id = ?', (normalized_url, row['id']))
+        _init_support(conn)
         default_rooms = ['Переговорка 1', 'Переговорка 2', 'Конференц-зал', GYM_ROOM_NAME]
         for room_name in default_rooms:
             conn.execute('INSERT OR IGNORE INTO meeting_rooms (name) VALUES (?)', (room_name,))
@@ -1750,15 +1803,7 @@ def init_db():
                 (_news_now_str(),),
             )
         _ensure_news_upload_dir()
-        seeded_with_images = conn.execute(
-            '''
-            SELECT COUNT(*) AS cnt FROM portal_news
-            WHERE author_username = 'system'
-              AND image_url LIKE '/static/uploads/news/seed_%'
-            '''
-        ).fetchone()['cnt']
-        if seeded_with_images < 6:
-            conn.execute('DELETE FROM portal_news')
+        if not conn.execute('SELECT 1 FROM portal_news LIMIT 1').fetchone():
             now = datetime.now(APP_TZ)
             sample_news = [
                 (
@@ -1924,7 +1969,7 @@ def check_ldap_auth(username, password):
         search_filter = f"({LDAP_CONFIG['user_attr']}={escape_filter_chars(username)})"
         conn.search(
             LDAP_CONFIG['base'], search_filter, SUBTREE,
-            attributes=['distinguishedName', 'displayName', 'cn', KADRY_AD_TAB_ATTRIBUTE],
+            attributes=['distinguishedName', 'displayName', 'cn', 'department', 'mail', KADRY_AD_TAB_ATTRIBUTE],
         )
         if not conn.entries:
             return False, 'Пользователь не найден в AD'
@@ -1937,6 +1982,8 @@ def check_ldap_auth(username, password):
             display_name = str(user_entry.cn).strip()
         Connection(server, user=user_dn, password=password, auto_bind=True)
         session['display_name'] = display_name or username
+        session['support_department'] = _ldap_text(user_entry, 'department')
+        session['support_email'] = _ldap_text(user_entry, 'mail')
         session['attendance_tab'] = _ldap_text(user_entry, KADRY_AD_TAB_ATTRIBUTE)
         session['attendance_identity_loaded'] = True
         _ad_groups_cache[normalize_ad_username(username)] = get_user_ad_groups(conn, user_dn)
@@ -2098,7 +2145,9 @@ def index():
         is_admin=is_admin,
         can_manage_resources=can_manage_resources_flag,
         user=username,
+        user_display=session.get('display_name') or username,
         show_portal_alert=show_portal_alert,
+        show_support_launcher=can_access_portal_path(username, SUPPORT_PATH),
     )
 
 
@@ -2228,6 +2277,136 @@ def manage_categories_page():
     if not session.get('logged_in') or session.get('username') not in MASTER_ADMINS:
         return redirect(url_for('index'))
     return render_template('manage_categories.html', user=session.get('username'))
+
+
+def _support_user():
+    if session.get('logged_in'):
+        return normalize_ad_username(session.get('username'))
+    return ''
+
+
+def _can_manage_support(conn, username):
+    return _is_master_admin(username) or conn.execute(
+        'SELECT 1 FROM support_staff WHERE username = ?', (username,)
+    ).fetchone() is not None
+
+
+def _check_support_csrf():
+    expected = session.get('support_csrf', '')
+    submitted = request.form.get('csrf_token', '')
+    if not expected or not hmac.compare_digest(expected.encode(), submitted.encode()):
+        abort(403)
+
+
+@app.route(SUPPORT_PATH, methods=['GET', 'POST'])
+def technical_support():
+    username = _support_user()
+    if not username:
+        return redirect(url_for('login_page'))
+    profile = {
+        'name': session.get('display_name') or username,
+        'department': session.get('support_department', ''),
+        'email': session.get('support_email', ''),
+    }
+    error = ''
+    subject = ''
+    description = ''
+    with closing(get_db_connection()) as conn:
+        can_manage = _can_manage_support(conn, username)
+        if not can_manage and not can_access_portal_path(username, SUPPORT_PATH):
+            abort(403)
+        queue = request.args.get('view') == 'queue'
+        if queue and not can_manage:
+            abort(403)
+        if request.method == 'POST':
+            _check_support_csrf()
+            subject = request.form.get('subject', '').strip()
+            description = request.form.get('description', '').strip()
+            if not 1 <= len(subject) <= 160 or not 1 <= len(description) <= 4000:
+                error = 'Укажите тему до 160 символов и описание до 4000 символов.'
+            else:
+                stamp = datetime.now(APP_TZ).strftime('%Y-%m-%d %H:%M:%S')
+                with conn:
+                    ticket_id = conn.execute('''
+                        INSERT INTO support_tickets (
+                            subject, description, author_login, author_name, author_department,
+                            author_email, created_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (subject, description, username, profile['name'], profile['department'],
+                          profile['email'], stamp, stamp)).lastrowid
+                flash(f'Заявка №{ticket_id} отправлена.', 'success')
+                return redirect(url_for('technical_support'), code=303)
+
+        status_filter = request.args.get('status', '')
+        if status_filter not in SUPPORT_STATUSES:
+            status_filter = ''
+        conditions = []
+        params = []
+        if not queue:
+            conditions.append('author_login = ?')
+            params.append(username)
+        if status_filter:
+            conditions.append('status = ?')
+            params.append(status_filter)
+        where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+        page = min(max(request.args.get('page', 1, type=int), 1), 1000000)
+        tickets = conn.execute(
+            'SELECT * FROM support_tickets' + where + ' ORDER BY id DESC LIMIT 26 OFFSET ?',
+            (*params, (page - 1) * 25),
+        ).fetchall()
+        is_admin = _is_master_admin(username)
+        staff = conn.execute('SELECT username FROM support_staff ORDER BY username').fetchall() if queue and is_admin else []
+    token = session.setdefault('support_csrf', secrets.token_urlsafe(32))
+    return render_template(
+        'technical_support.html', user=username, user_display=profile['name'], is_admin=is_admin,
+        profile=profile, can_manage=can_manage, queue=queue, statuses=SUPPORT_STATUSES,
+        status_filter=status_filter, tickets=tickets[:25], staff=staff, csrf_token=token,
+        error=error, subject=subject, description=description, page=page, has_next=len(tickets) > 25,
+    ), 400 if error else 200, {'Cache-Control': 'no-store'}
+
+
+@app.post('/technical-support/<int:ticket_id>/status')
+def update_support_ticket_status(ticket_id):
+    username = _support_user()
+    if not username:
+        abort(403)
+    _check_support_csrf()
+    status = request.form.get('status', '')
+    with closing(get_db_connection()) as conn:
+        if not _can_manage_support(conn, username):
+            abort(403)
+        if status not in SUPPORT_STATUSES:
+            abort(400)
+        with conn:
+            stamp = datetime.now(APP_TZ).strftime('%Y-%m-%d %H:%M:%S')
+            updated = conn.execute(
+                'UPDATE support_tickets SET status = ?, updated_at = ? WHERE id = ?',
+                (status, stamp, ticket_id),
+            ).rowcount
+            if not updated:
+                abort(404)
+    flash(f'Статус заявки №{ticket_id} обновлён.', 'success')
+    return redirect(url_for('technical_support', view='queue'), code=303)
+
+
+@app.post('/technical-support/staff')
+def manage_support_staff():
+    if not _is_master_admin(_support_user()):
+        abort(403)
+    _check_support_csrf()
+    username = normalize_ad_username(request.form.get('username', ''))
+    action = request.form.get('action')
+    if not re.fullmatch(r'[\w.-]{1,104}', username) or action not in {'grant', 'revoke'}:
+        flash('Укажите корректный логин Active Directory.', 'danger')
+    else:
+        with closing(get_db_connection()) as conn, conn:
+            if action == 'grant':
+                conn.execute('INSERT OR IGNORE INTO support_staff (username) VALUES (?)', (username,))
+                flash(f'Ответственный добавлен: {username}.', 'success')
+            else:
+                conn.execute('DELETE FROM support_staff WHERE username = ?', (username,))
+                flash(f'Ответственный удалён: {username}.', 'success')
+    return redirect(url_for('technical_support', view='queue'), code=303)
 
 
 @app.route('/news')
@@ -3763,6 +3942,8 @@ def project_logo():
 
 @app.route('/assets/<path:filename>')
 def project_asset(filename):
+    if filename not in {'back.png', 'back4.png', 'back4.jpg', 'image2.png', LOGO_FILENAME}:
+        abort(404)
     return send_from_directory(app.root_path, filename)
 
 
@@ -3835,10 +4016,17 @@ def get_ad_entities():
 
 @app.route('/get_resources')
 def get_resources():
-    if not session.get('logged_in'): return jsonify([]), 403
-    u = session.get('username')
-    search_query = request.args.get('search', '').strip().lower()
-    user_ad_groups = get_user_ad_groups_by_username(u)
+    if not session.get('logged_in'):
+        return jsonify([]), 403
+    username = session.get('username')
+    is_master_admin = username in MASTER_ADMINS
+
+    def search_text(value):
+        return unicodedata.normalize('NFC', value).casefold().replace('ё', 'е')
+
+    search_terms = search_text(request.args.get('search', '')).split()
+    if not is_master_admin:
+        user_ad_groups = get_user_ad_groups_by_username(username)
     conn = get_db_connection()
     try:
         rows = conn.execute('''
@@ -3848,40 +4036,28 @@ def get_resources():
             GROUP BY r.id
             ORDER BY r.position ASC
         ''').fetchall()
-        def matches_search(resource_row):
-            if not search_query:
-                return True
-            haystack = " ".join([
-                str(resource_row.get('title') or ''),
-                str(resource_row.get('desc') or ''),
-                str(resource_row.get('category') or ''),
-                str(resource_row.get('url') or '')
-            ]).lower()
-            return search_query in haystack
-
-        if u in MASTER_ADMINS:
-            admin_rows = [dict(row) for row in rows]
-            for row in admin_rows:
-                row['url'] = normalize_resource_url(row.get('url'))
-                row['icon'] = normalize_resource_icon(row.get('icon'))
-            return jsonify([row for row in admin_rows if matches_search(row)])
-
-        group_map, users_group_id = _load_resource_group_access_maps(conn)
+        if not is_master_admin:
+            group_map, users_group_id = _load_resource_group_access_maps(conn)
 
         visible = []
-        for r in rows:
-            row_dict = dict(r)
-            row_dict['url'] = normalize_resource_url(row_dict.get('url'))
-            row_dict['icon'] = normalize_resource_icon(row_dict.get('icon'))
-            if can_access_portal_resource(
-                u,
-                row_dict['url'],
-                r['group_ids'],
+        for row in rows:
+            resource = dict(row)
+            resource['url'] = normalize_resource_url(resource['url'])
+            if search_terms:
+                fields = ('title', 'desc', 'category', 'url')
+                haystack = search_text(' '.join(str(resource[field] or '') for field in fields))
+                if not all(term in haystack for term in search_terms):
+                    continue
+            if is_master_admin or can_access_portal_resource(
+                username,
+                resource['url'],
+                resource['group_ids'],
                 group_map,
                 users_group_id,
                 user_ad_groups,
-            ) and matches_search(row_dict):
-                visible.append(row_dict)
+            ):
+                resource['icon'] = normalize_resource_icon(resource['icon'])
+                visible.append(resource)
         return jsonify(visible)
     finally:
         conn.close()

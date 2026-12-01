@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Техническая поддержка | Белнипиэнергопром</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js" defer></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-responsive.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/portal-glass.css') }}">
+    <style>
+        .support-main {
+            width: min(calc(100% - 80px), 1400px);
+            margin: 0 auto;
+            padding: 48px 0;
+        }
+        .support-header, .support-panel {
+            min-width: 0;
+            padding: clamp(14px, 2vw, 24px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            background: var(--glass-panel);
+            box-shadow: var(--glass-shadow);
+            backdrop-filter: blur(14px);
+        }
+        .support-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .support-header h1 { margin: 0; font-size: clamp(22px, 3vw, 32px); font-weight: 700; }
+        .support-panel h2 { margin: 0 0 16px; font-size: 19px; font-weight: 700; }
+        .support-layout { display: grid; grid-template-columns: minmax(260px, .8fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+        .support-queue { grid-template-columns: minmax(0, 1fr); }
+        .support-tabs, .ticket-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+        .support-tabs a {
+            padding: 7px 11px;
+            border-radius: 8px;
+            color: var(--ink);
+            background: var(--glass-surface);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .support-tabs a[aria-current="page"] { background: var(--ink); color: #fff; }
+        .support-main .btn-primary { --bs-btn-bg: var(--ink); --bs-btn-border-color: var(--ink); }
+        .support-main :is(.form-control, .form-select, .btn) { border-radius: 9px; }
+        .support-main .form-label { margin-bottom: 4px; font-weight: 600; }
+        .support-main textarea { min-height: 110px; resize: vertical; }
+        .support-author {
+            margin: 0 0 15px;
+            padding: 12px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, .65);
+            overflow-wrap: anywhere;
+            font-size: 14px;
+        }
+        .support-author dt { margin-bottom: 3px; font-weight: 700; }
+        .support-author dd { margin: 0; }
+        .ticket-meta, .support-note { color: #355387; font-size: 13px; }
+        .ticket-list { display: grid; gap: 8px; }
+        .ticket {
+            overflow-wrap: anywhere;
+            border-radius: 13px;
+            background: var(--glass-surface);
+            padding: 11px 13px;
+        }
+        .ticket summary { cursor: pointer; }
+        .ticket-heading { font-weight: 700; }
+        .ticket-meta { display: inline; }
+        .ticket-state {
+            display: inline-block;
+            padding: 2px 7px;
+            margin-inline: 4px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #234692;
+            background: #e5edff;
+        }
+        .ticket-state.in_progress { color: #714313; background: #fff0cf; }
+        .ticket-state.resolved { color: #176044; background: #e0f3e9; }
+        .ticket-description { white-space: pre-wrap; margin: 9px 0 0; line-height: 1.55; }
+        .ticket-controls { margin-block: 9px 12px; }
+        .ticket-controls .form-select { width: auto; max-width: 100%; }
+        .ticket-status-form { margin-bottom: 0; }
+        .support-staff { margin-top: 15px; border-top: 1px solid #89a8df; padding-top: 12px; }
+        .support-staff summary { font-weight: 700; cursor: pointer; }
+        .support-staff .form-control { width: min(100%, 240px); }
+        .support-staff ul { padding-left: 0; margin: 0; list-style: none; }
+        .support-staff li { margin-top: 5px; }
+        .support-staff li form { display: inline-flex; align-items: center; gap: 8px; }
+        @media (max-width: 991px) {
+            .support-main { width: calc(100% - 32px); padding: 24px 0 32px; }
+        }
+        @media (max-width: 767px) {
+            .support-layout { grid-template-columns: minmax(0, 1fr); }
+        }
+    </style>
+</head>
+<body class="portal-bg-fixed portal-glass">
+    {% with portal_section='support' %}
+        {% include '_portal_glass_nav.html' %}
+    {% endwith %}
+    <main class="support-main">
+        <header class="support-header">
+            <h1>Техническая поддержка</h1>
+            {% if can_manage %}
+            <nav class="support-tabs" aria-label="Разделы техподдержки">
+                <a href="{{ url_for('technical_support') }}"{% if not queue %} aria-current="page"{% endif %}>Мои заявки</a>
+                <a href="{{ url_for('technical_support', view='queue') }}"{% if queue %} aria-current="page"{% endif %}>Очередь заявок</a>
+            </nav>
+            {% endif %}
+        </header>
+
+        {% for category, message in get_flashed_messages(with_categories=true) %}
+        <p class="alert alert-{{ category }}" role="status">{{ message }}</p>
+        {% endfor %}
+        {% if error %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endif %}
+
+        <div class="support-layout{% if queue %} support-queue{% endif %}">
+            {% if not queue %}
+            <section class="support-panel" aria-labelledby="newTicket">
+                <h2 id="newTicket">Новая заявка</h2>
+                <dl class="support-author">
+                    <dt>От кого</dt>
+                    <dd>{{ profile.name }}{% if profile.name != user %} · {{ user }}{% endif %}</dd>
+                    {% if profile.department %}<dd>{{ profile.department }}</dd>{% endif %}
+                    {% if profile.email %}<dd>{{ profile.email }}</dd>{% endif %}
+                </dl>
+                <form method="post" action="{{ url_for('technical_support') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div class="mb-3">
+                        <label class="form-label" for="supportSubject">Тема</label>
+                        <input class="form-control" id="supportSubject" name="subject" value="{{ subject }}" maxlength="160" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="supportDescription">Что случилось</label>
+                        <textarea class="form-control" id="supportDescription" name="description" rows="5" maxlength="4000" required>{{ description }}</textarea>
+                    </div>
+                    <button class="btn btn-primary" type="submit">Отправить заявку</button>
+                </form>
+            </section>
+            {% endif %}
+
+            <section class="support-panel" aria-labelledby="ticketsHeading">
+                <h2 id="ticketsHeading">{{ 'Очередь заявок' if queue else 'Мои заявки' }}</h2>
+                {% if queue %}
+                <form method="get" class="ticket-controls">
+                    <input type="hidden" name="view" value="queue">
+                    <label for="ticketFilter">Статус</label>
+                    <select class="form-select form-select-sm" name="status" id="ticketFilter">
+                        <option value="">Все статусы</option>
+                        {% for value, label in statuses.items() %}
+                        <option value="{{ value }}"{% if value == status_filter %} selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-light btn-sm">Показать</button>
+                </form>
+                {% endif %}
+                {% if tickets %}
+                <div class="ticket-list">
+                    {% for ticket in tickets %}
+                    <details class="ticket">
+                        <summary>
+                            <span class="ticket-heading">№{{ ticket.id }} · {{ ticket.subject }}</span>
+                            <span class="ticket-state {{ ticket.status }}">{{ statuses[ticket.status] }}</span>
+                            <time class="ticket-meta" datetime="{{ ticket.created_at|replace(' ', 'T') }}">{{ ticket.created_at[:16] }}</time>
+                            {% if queue %}<span class="ticket-meta"> · {{ ticket.author_name }}</span>{% endif %}
+                        </summary>
+                        {% if queue %}
+                        <p class="ticket-meta d-block mb-0 mt-2">
+                            Логин {{ ticket.author_login }}
+                            {% if ticket.author_department %} · {{ ticket.author_department }}{% endif %}
+                            {% if ticket.author_email %} · {{ ticket.author_email }}{% endif %}
+                        </p>
+                        {% endif %}
+                        <p class="ticket-description">{{ ticket.description }}</p>
+                        {% if queue %}
+                        <form class="ticket-controls ticket-status-form" method="post" action="{{ url_for('update_support_ticket_status', ticket_id=ticket.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label for="ticketStatus{{ ticket.id }}">Статус</label>
+                            <select class="form-select form-select-sm" name="status" id="ticketStatus{{ ticket.id }}">
+                                {% for value, label in statuses.items() %}
+                                <option value="{{ value }}"{% if value == ticket.status %} selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="btn btn-primary btn-sm">Сохранить статус</button>
+                        </form>
+                        {% endif %}
+                    </details>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="support-note mb-0">{{ 'По этому фильтру заявок нет.' if status_filter else 'Пока нет заявок.' }}</p>
+                {% endif %}
+                {% if page > 1 or has_next %}
+                <nav class="ticket-controls mb-0" aria-label="Страницы заявок">
+                    {% if page > 1 %}
+                    <a class="btn btn-light btn-sm" href="{{ url_for('technical_support', view='queue' if queue else None, status=status_filter or None, page=page-1) }}">Назад</a>
+                    {% endif %}
+                    {% if has_next %}
+                    <a class="btn btn-light btn-sm" href="{{ url_for('technical_support', view='queue' if queue else None, status=status_filter or None, page=page+1) }}">Далее</a>
+                    {% endif %}
+                </nav>
+                {% endif %}
+
+                {% if queue and is_admin %}
+                <details class="support-staff">
+                    <summary>Доступ к очереди</summary>
+                    <form method="post" action="{{ url_for('manage_support_staff') }}" class="ticket-controls">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <label for="staffLogin">Логин AD</label>
+                        <input class="form-control form-control-sm" id="staffLogin" name="username" maxlength="104" required>
+                        <button type="submit" name="action" value="grant" class="btn btn-primary btn-sm">Добавить</button>
+                    </form>
+                    {% if staff %}
+                    <ul>
+                        {% for member in staff %}
+                        <li>
+                            <form method="post" action="{{ url_for('manage_support_staff') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="username" value="{{ member.username }}">
+                                {{ member.username }}
+                                <button type="submit" name="action" value="revoke" class="btn btn-light btn-sm">Убрать доступ</button>
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </details>
+                {% endif %}
+            </section>
+        </div>
+    </main>
+</body>
+</html>
